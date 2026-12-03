@@ -1,0 +1,193 @@
+# CLAUDE.md — Vero
+
+Guidance for Claude Code in this repository. Read all of it before doing anything.
+
+## 1. How to work with Giacomo
+
+- Giacomo builds this project solo for a hackathon. He knows blockchain well (MSc FinTech, Rust research on Bitcoin); explain the web/JavaScript parts simply.
+- **Talk to him in Italian.** Simple words, short answers. Big picture first, details only if he asks.
+- **One brick at a time** (see §7). Don't build ahead, and don't add features that aren't in the plan without asking.
+- Before writing code for a brick, explain in 2–3 lines what it does and which files it touches. After it, tell him exactly how to try it: the command and what he should see.
+- Every brick is part of the final product. No throwaway prototypes, no "we'll rewrite it later".
+- Keep files small and readable. Code, comments and commit messages in English (public repo).
+- Keep README.md short. Add things only when they're needed.
+- Giacomo makes the commits himself. At the end of each brick, suggest a short commit message. Commit only if he asks.
+- He wants to see every change before it's applied (manual edit approval).
+
+## 2. The idea
+
+**Problem.** Impersonation scams. Someone pretends to be your bank, a courier, a supplier or a support agent — by SMS, call, email, chat, and more and more through AI agents. They copy names, logos and tone perfectly. The victim can't easily check whether a phone number, a link, an email or an IBAN really belongs to that organization: every organization lists its real channels somewhere different, if at all.
+
+**Solution.**
+1. **Organizations publish their official channels in their own ENS name**, as text records: phone numbers, SMS sender IDs, web and email domains, IBANs, social handles, their official AI agents, and a "we will never ask you for…" list.
+2. **Per-record delegation.** With ENSv2 Enhanced Access Control, the organization can let a team — or its own AI agent — edit only specific records (e.g. phone numbers) and never the IBAN. The blockchain enforces it.
+3. **Public history.** Every change is public and timestamped. A record changed very recently (e.g. IBAN changed less than 48 hours ago) is treated with caution ("cooling-off"): even if the organization's key is stolen, Vero warns.
+4. **The Vero agent.** A person pastes or forwards a suspicious message. An LLM understands it (who claims to be the sender, what is being asked). Deterministic code compares every channel in the message with the on-chain records. The LLM explains the verdict in plain language, in the language of the message.
+5. **Agents verify agents.** Before an AI agent talks to or pays another agent or organization, it asks Vero (MCP tool) whether that endpoint or IBAN is official. Vero itself is discoverable through `vero.eth`.
+
+**Why ENS and not a central database?** Each organization publishes and controls its own records; nobody else, Vero included, can change them. Permissions are per record, history is public, and any app or agent can read the records — Vero is just one reader.
+
+**Who decides.** The verdict is computed by plain deterministic code. The LLM only extracts and explains; it can never turn a mismatch into "official". Channels extracted by the LLM are accepted only if they literally appear in the message.
+
+**Invisible blockchain.** The user never touches a wallet or sees a hash: they paste a message and get 🟢 / 🔴 / 🟡 with a short explanation.
+
+**Who is the real Banca Demo?** Vero keeps the list of verified organizations on-chain, in a text record of `vero.eth` (`verified-orgs`). In production an organization's ENS name would be its own web domain (ENS supports DNS names), which people already know.
+
+All organizations in the demo are fictional (e.g. "Banca Demo"). Never publish records claiming to be a real organization: that would itself be impersonation.
+
+## 3. The hackathon
+
+- ETHGlobal **Agentic Markets**, async, Dec 3–10 2026. Solo.
+- **Submission deadline: Sunday Dec 6, 12:00 EST = 18:00 Rome.** Aim to submit by 17:00.
+- Required: public GitHub repo, project description, **demo video of 2–4 minutes** (at least 720p, recorded on a computer not a phone, no AI voiceover, not sped up).
+- **Frequent commits** — a few huge commits can lead to disqualification. Work must be done during the hackathon.
+- **AI usage must be documented** in `AI_USAGE.md`; spec files like this one are part of it.
+- Judging criteria: Technicality, Originality, Practicality, Usability, WOW factor.
+- Round 1 is async; about the top 20% go to a live finalist round (Mon Dec 7, 18:00 Rome): 4 min demo + 3 min Q&A.
+- A project can apply to up to 3 partner prizes.
+
+## 4. Target prize: ENS — "Best Integration of AI Agents with ENSv2"
+
+$5,000 total: 1st $2,000, 2nd $1,500, 3rd $1,000, 4th $500.
+
+What ENS asks for (summary of the prize page): a functional project where ENSv2 gives agents a name others can find, verify and pay. Ideas they list: agent fleets as subnames; Enhanced Access Control to delegate the right to edit specific records to an agent; publishing what an agent does and how to reach it over MCP or A2A (ENSIP-26); linking the name to an on-chain agent registry (ENSIP-25 / ERC-8004); name-owned accounts (ENSIP-28); payment preferences (ENSIP-31).
+
+**Qualification requirements — all must be met:**
+- It must be obvious how ENS improves the agent's identity or discoverability, not a cosmetic add-on.
+- The agents' names must be registered on Sepolia or Mainnet and resolve (bonus for Mainnet; we use Sepolia, where ENSv2 is live).
+- The demo must be functional, with **no hard-coded values**: everything is read live from ENS.
+- **A link to a working live demo is required — a video alone won't qualify.** The app must be deployed online.
+
+How Vero meets them:
+- `vero.eth` is the agent's identity: ENSIP-26 records say what it does and where to reach it (MCP endpoint, web page). Any agent can discover Vero by name.
+- Organizations publish their official agents' endpoints in their ENS names, and Vero lets other agents verify them (against agent impersonation: tool spoofing, fake agent cards).
+- Enhanced Access Control: the organization delegates to its own agent the right to edit only some records.
+- Optional: ENSIP-25 link to an ERC-8004 registry entry.
+
+Links: [ENSIP-25](https://docs.ens.domains/ensip/25) · [ENSIP-26](https://docs.ens.domains/ensip/26) · [ENSIP-28](https://docs.ens.domains/ensip/28) · [ENSIP-31](https://docs.ens.domains/ensip/31) · [ENSv2 docs](https://docs.ens.domains/ensv2/overview) · [ens-cli](https://github.com/ensdomains/ens-cli) · [Building with AI](https://docs.ens.domains/building-with-ai/)
+
+## 5. Technical choices (fixed)
+
+- JavaScript (ES modules) on Node.js 20+ (Giacomo has v26). No TypeScript, no build step, no frontend framework: plain HTML/CSS/JS for the page.
+- viem for everything on-chain. Other dependencies only when a brick needs them (LLM SDK, MCP SDK, Telegram…).
+- Tests with Node's built-in runner (`node --test`).
+- Chain: Sepolia only.
+- Secrets never in the repo: private keys in `wallets.json` (local, gitignored), API keys in `.env` (gitignored) or in the hosting's environment variables. The deployed server only reads from ENS and never needs a private key.
+- UI in English; the agent answers in the language of the message.
+- Giacomo is on Windows (PowerShell in VS Code). If `npm` is blocked by the execution policy, use `npm.cmd`.
+
+### Planned structure (grows brick by brick — don't create files before they're needed)
+
+```
+src/ens.js       read records and their history from ENS
+src/extract.js   find phones, links/domains, emails, IBANs, SMS senders in a text
+src/verify.js    deterministic comparison → verdict
+src/llm.js       LLM: understand the message, explain the verdict
+cli.js           terminal entry point
+scripts/         setup scripts that send transactions (run locally)
+server.js        web API + page + MCP endpoint
+public/          web page
+test/            tests
+```
+
+### Records schema (proposal — finalize in brick 2)
+
+On the organization's name (e.g. `bancademo.eth`), one text record per channel, comma-separated values:
+
+| Key | Example |
+|---|---|
+| `display` | Banca Demo |
+| `domains` | bancademo.it, bancademo.com (official web **and** email domains; subdomains allowed) |
+| `phone` | +390212345678 |
+| `sms` | BancaDemo |
+| `iban` | IT60X0542811101000000123456 |
+| `never-asks` | password, pin, otp, remote-access, crypto |
+| `com.twitter`, `org.telegram` | official handles |
+| `agent-context`, `agent-endpoint[mcp]` | the organization's official AI agent (ENSIP-26) |
+
+On `vero.eth`: `description` (already set), `agent-context`, `agent-endpoint[mcp]`, `agent-endpoint[web]`, `verified-orgs` (comma-separated ENS names).
+
+Use standard keys where they exist (ENSIP-5 global keys, ENSIP-26 for agents). One key per channel matters because Enhanced Access Control permissions are per key.
+
+### Verdict rules (deterministic, `src/verify.js`)
+
+- 🔴 **Not official**: any channel in the message (domain, phone, IBAN, SMS sender, agent endpoint) is not in the organization's records, or the message asks for something in `never-asks`.
+- 🟡 **Caution**: the organization is not in `verified-orgs`; or no checkable channel was found; or a matching record changed less than 48 hours ago (cooling-off, from `TextUpdated` events).
+- 🟢 **Official**: at least one channel found, all of them match, nothing forbidden is asked, records are stable.
+- Domains are compared on the registrable domain: `login.bancademo.it` ✅, `bancademo-sicurezza.it` ❌, `bancademo.it.evil.com` ❌. Phones are normalized; IBANs have spaces removed and are uppercased.
+
+## 6. ENSv2 on Sepolia — what we already know works
+
+Feasibility was tested end-to-end on Dec 3. The test scripts are in `C:\Users\giaco\Desktop\prova-ens\`, outside this repo: `prova.mjs` (registration, own resolver, text records, per-key delegation, events), `registra-nome.mjs`, `verifica-nome.mjs`. Reuse their logic, rewritten cleanly into this repo.
+
+Contract addresses (pinned in ens-cli; they match the docs — the ENSv2 repo head lists different ones, don't use those):
+
+| Contract | Address |
+|---|---|
+| ETH registrar | `0xf633e7FC17e2bbE0D0965D18ec1821dcB754a3d3` |
+| MockUSDC (payment token, free mint) | `0x240b0316Df57887DBBE58b586508b19e633a14aa` |
+| Resolver factory (VerifiableFactory) | `0xDa70306C98E97eCe36F997a21368e53298572991` |
+| PermissionedResolver implementation | `0x115eb53F0c60696633855F90b138178Fb40b2b2C` |
+| Universal Resolver | `0xeEeEEEeE14D718C2B47D9923Deab1335E144EeEe` |
+
+RPC: `https://ethereum-sepolia-rpc.publicnode.com` (override with `SEPOLIA_RPC`).
+
+Our names:
+
+| Name | Owner | Resolver |
+|---|---|---|
+| `vero.eth` | `0x05A6307b18F167f8074Af19702E692AF3701CB91` | `0xd186E6E71988457C2E2847CE1fA5d16468A4E0a3` |
+
+How things work (all verified on Sepolia):
+- **Read**: `publicClient.getEnsText({ name: normalize(name), key })` works through the Universal Resolver.
+- **Register** (commit/reveal): `makeCommitment` → `commit` → wait `MIN_COMMITMENT_AGE` (60 s) plus a margin → `register(label, owner, secret, subregistry = 0x0, resolver, duration, MockUSDC, referrer = 0x0)`. Price in MockUSDC (6 decimals): 4-letter names 160/year, 5+ letters 8/year. Get MockUSDC with `mint(to, amount)`, then `approve` the registrar.
+- **Own resolver per owner**: deployed with the factory's `deployProxy(impl, salt, initData)`, where `salt = keccak256(abi.encode(keccak256("OwnedResolver"), owner, index))`. The address is predictable with CREATE2 (see `prova.mjs`). Init: `initialize([{ account: owner, roleBitmap: all roles }], [])`.
+- **Write**: `setText(dnsEncodedName, key, value)` on the resolver (name DNS-encoded with `packetToBytes`).
+- **Per-key delegation (EAC)**: `grantSetterRoles(encodeFunctionData(setText, ['0x', key, '']), account)` lets that account set only that key; other keys revert with `EACUnauthorizedAccountRoles`. The grant applies to every name served by that resolver instance, so each organization needs its own resolver (its own owner, or another salt index).
+- **History**: the resolver emits `TextUpdated` events; block timestamps say when each record changed. Query logs starting from the resolver's deployment block (public RPCs limit log ranges).
+- ens-cli (experimental) can manage subregistries and subnames; we don't need subnames for now.
+
+## 7. The plan — bricks in order
+
+Each brick is small, runnable, part of the final product, and gets 1 or 2 commits.
+
+**Friday Dec 4 — the core, in the terminal (MVP without AI)**
+0. Add this `CLAUDE.md`; add Claude Code to `AI_USAGE.md`.
+1. `package.json` + `src/ens.js` + `cli.js`: `node cli.js vero.eth` prints its records.
+2. Create Banca Demo: a script registers `bancademo.eth` with its own wallet and resolver and writes its official channels; add `verified-orgs` to `vero.eth`. Check with `node cli.js bancademo.eth`.
+3. `src/extract.js`: find the channels in a message, with tests.
+4. `src/verify.js`: compare with the records → 🟢 / 🔴 / 🟡 with reasons, with tests on real and fake messages. `node cli.js "message text"` prints the verdict.
+
+**Saturday Dec 5 — the agent and the ENSv2 features**
+
+5. LLM: who claims to be the sender, what is being asked (a code, a payment, a click), plain-language explanation. Choose the provider here; key in `.env`.
+6. Web page: paste a message, see the verdict.
+7. Deploy online (the live demo link is required). Auto-deploy from GitHub on every push. Choose the host here.
+8. Agent identity: MCP tool `verify_counterparty` on the server, plus ENSIP-26 records on `vero.eth` pointing to it. The organization's official agent endpoint is checked like any other channel.
+9. Enhanced Access Control: Banca Demo's agent wallet can update only some records (e.g. `phone`), not `iban`. Show it working and failing.
+10. History + cooling-off: show when each record changed; an IBAN changed less than 48 hours ago gives 🟡. Add a script that simulates an attack by changing the IBAN.
+
+**Sunday Dec 6 — finish and submit (deadline 18:00 Rome)**
+
+11. Only if there's time: ENSIP-25 + ERC-8004 registration of the Vero agent; Telegram bot; ENSIP-31.
+12. Nicer design, short final README, `AI_USAGE.md` updated.
+13. Code freeze around 14:00, then the video, then submit by 17:00.
+
+Priorities: bricks 1–7 are the minimum to submit. 8–10 make us competitive for the ENS prize. 11+ only with spare time. If we're late, cut from the bottom.
+
+## 8. Demo story (video, 2–4 minutes)
+
+1. Fake SMS: "Banca Demo: suspicious access, call 02…, tell us the OTP" → 🔴 the number isn't official, and Banca Demo never asks for an OTP.
+2. Real message from an official channel → 🟢.
+3. Attack: Banca Demo's IBAN was changed 10 minutes ago → 🟡 cooling-off.
+4. Agent to agent: a payment agent finds Vero through `vero.eth` and asks whether "Banca Demo's agent" endpoint or IBAN is official → it refuses the fake one.
+5. Enhanced Access Control: the bank's agent can edit phone numbers, but its IBAN change is rejected on-chain.
+
+## 9. Safety rules
+
+- Never read, print, log or commit private keys (`wallets.json`) or `.env`. Check `git status` before suggesting a commit.
+- Testnet only. These keys must never hold real funds.
+- For scripts that send transactions: explain what they will do, and let Giacomo run them.
+- Fictional organizations only.
+- Don't run `npm audit fix --force`.
+- At the end of each day, add a line to the Log in `AI_USAGE.md`.
