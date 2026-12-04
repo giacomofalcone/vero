@@ -31,6 +31,8 @@ Guidance for Claude Code in this repository. Read all of it before doing anythin
 
 **Fixed rule: the LLM can only add alarm signals.** It never removes a signal found by the code and never makes a verdict more favorable (🔴 stays 🔴, 🟡 never becomes 🟢). Texts for the user are in English. 🟢 says "Official channels", never "Safe", and reminds what the organization never asks for (e.g. "Demo Bank never asks for your PIN or one-time codes").
 
+**Fixed rule: the explanation uses only facts.** The LLM may use only facts from the message and from the ENS records; it never invents channels or details (no "official app", no "number on your card" unless they are in the records). Its only advice: don't reply, call or click, and contact the organization through its official channels, quoted from the records (e.g. "call Demo Bank's official number, +442079460123"). We know which channels a message uses, not who wrote it: say "this message doesn't use Demo Bank's official channels", never "this message is not from Demo Bank". Code enforces part of it: an explanation containing a channel that is neither in the message nor in the records is dropped. Forbidden requests are shown in plain words ("your seed phrase", not "seed-phrase").
+
 **Invisible blockchain.** The user never touches a wallet or sees a hash: they paste a message and get 🟢 / 🔴 / 🟡 with a short explanation.
 
 **Who is the real Demo Bank?** Vero keeps the list of verified organizations on-chain, in a text record of `vero.eth` (`verified-orgs`). In production an organization's ENS name would be its own web domain (ENS supports DNS names), which people already know.
@@ -117,7 +119,8 @@ Use standard keys where they exist (ENSIP-5 global keys, ENSIP-26 for agents). O
 ### Verdict rules (deterministic, `src/verify.js`)
 
 - 🔴 **Not official**: any channel in the message (domain, email, phone, IBAN, crypto address, SMS sender, agent endpoint) is not in the organization's records, or the message asks for something in `never-asks`.
-- 🟡 **Caution**: the organization is not in `verified-orgs`; or no checkable channel was found; or a matching record changed less than 48 hours ago (cooling-off, from `TextUpdated` events).
+- 🟡 **Caution**: the organization is not in `verified-orgs`; or no checkable channel was found; or a matching record changed less than 48 hours ago (cooling-off, from `TextUpdated` events); or no organization can be identified and the channels belong to none of them: "Not an official channel of any organization Vero can check", which is not proof of a scam.
+- **Which organization.** First the one the message claims to be (its name or SMS sender). If none, reverse lookup: the verified organization owning most of the message's channels ("Identified by its channels as …"). A bare channel (a number, an IBAN, a link, an email, a 0x address) works the same way.
 - 🟢 **Official**: at least one channel found, all of them match, nothing forbidden is asked, records are stable.
 - Domains are compared on the registrable domain: `login.demobank.example` ✅, `demobank-secure.example` ❌, `dernobank.example` ❌ (typosquatting: "rn" looks like "m"). Phones are normalized; IBANs have spaces removed and are uppercased; crypto addresses (`0x` + 40 hex) are compared case-insensitively with `deposit-address`.
 
@@ -166,6 +169,8 @@ Each brick is small, runnable, part of the final product, and gets 1 or 2 commit
 **Saturday Dec 5 — the agent and the ENSv2 features**
 
 5. LLM (Claude Haiku 5.5, Anthropic API, key `ANTHROPIC_API_KEY` in `.env`): who claims to be the sender, what is being asked (a code, a payment, a click), plain-language explanation. Everything provider-specific stays in `src/llm.js`, which also caps input and output length.
+5b. All demo organizations from `scripts/orgs.json` (Demo Bank, Demo Post, Demo Exchange); crypto deposit addresses as a channel.
+5c. Reverse lookup of channels across all verified organizations; the explanation uses only facts from the message and the records.
 6. Web page: paste a message, see the verdict. Anti-abuse limits, all configurable in one place: rate limit per IP (5 per minute, 100 per day), global cap of 500 LLM calls per day, cache for identical messages, and fallback to the deterministic verdict when the LLM is unavailable or a limit is reached.
 7. Deploy online (the live demo link is required). Auto-deploy from GitHub on every push. Choose the host here. Set the anti-abuse limits through the host's environment variables and check they work online.
 8. Agent identity: MCP tool `verify_counterparty` on the server, plus ENSIP-26 records on `vero.eth` pointing to it. The organization's official agent endpoint is checked like any other channel.

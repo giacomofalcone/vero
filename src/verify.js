@@ -1,6 +1,6 @@
 // The verdict: compare the channels in a message with an organization's ENS records.
 // Plain deterministic code decides (rules in CLAUDE.md §2 and §5); an LLM never can.
-import { normalizeHost, normalizePhone, normalizeIban, isValidIban, findAsks } from './extract.js'
+import { extract, normalizeHost, normalizePhone, normalizeIban, isValidIban, findAsks } from './extract.js'
 
 // The ENS name whose `verified-orgs` record lists the organizations Vero trusts.
 export const REGISTRY = 'vero.eth'
@@ -9,11 +9,18 @@ export const REGISTRY = 'vero.eth'
 export const VERDICT_LABELS = { official: '🟢 Official channels', 'not-official': '🔴 Not official', caution: '🟡 Caution' }
 const RANK = { official: 0, caution: 1, 'not-official': 2 } // higher = more alarming
 
+export const CHANNEL_LABELS = { sms: 'SMS sender', domain: 'website', email: 'email address', phone: 'phone number', iban: 'IBAN', address: 'crypto address' }
+// Channel kinds: key in the channels object -> type.
+const KINDS = { senders: 'sms', domains: 'domain', emails: 'email', phones: 'phone', ibans: 'iban', addresses: 'address' }
+const KEY_OF = Object.fromEntries(Object.entries(KINDS).map(([key, type]) => [type, key]))
+const ADDRESS = /^0x[0-9a-f]{40}$/i
+
 export const list = (value) => (value || '').split(',').map((s) => s.trim()).filter(Boolean)
 const compact = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
 const union = (a, b) => [...new Set([...a, ...b])]
-export const CHANNEL_LABELS = { sms: 'SMS sender', domain: 'website', email: 'email address', phone: 'phone number', iban: 'IBAN', address: 'crypto address' }
-const ADDRESS = /^0x[0-9a-f]{40}$/i
+const channelList = (channels) => Object.entries(KINDS).flatMap(([key, type]) => (channels[key] || []).map((value) => ({ type, value })))
+
+// never-asks tokens in plain words.
 const NEVER_ASKS_TEXT = {
   password: 'your password',
   pin: 'your PIN',
@@ -25,6 +32,7 @@ const NEVER_ASKS_TEXT = {
   'card-details': 'your card details',
   payment: 'payments through a message or link',
 }
+export const askText = (token) => NEVER_ASKS_TEXT[token] || token.replaceAll('-', ' ')
 
 // Same domain or a subdomain of it: login.demobank.example ✓, demobank-secure.example ✗.
 export function domainMatches(host, official) {
@@ -40,75 +48,97 @@ export function phoneMatches(phone, official) {
   return official.endsWith(national) && prefix >= 2 && prefix <= 4
 }
 
+// Is this (normalized) channel one of the organization's official ones?
+export function isOfficial(type, value, records) {
+  switch (type) {
+    case 'sms': return list(records.sms).some((o) => compact(o) === compact(value))
+    case 'domain': return list(records.domains).some((d) => { const h = normalizeHost(d); return Boolean(h) && domainMatches(value, h) })
+    case 'email': return isOfficial('domain', value.split('@')[1], records)
+    case 'phone': return list(records.phone).some((p) => { const n = normalizePhone(p); return Boolean(n) && phoneMatches(value, n) })
+    case 'iban': return list(records.iban).some((i) => normalizeIban(i) === value)
+    case 'address': return list(records['deposit-address']).some((a) => a.toLowerCase() === value)
+    default: return false
+  }
+}
+
 // "Demo Bank never asks for your PIN, one-time codes or crypto payments."
 export function neverAsksReminder(name, neverAsks) {
-  const items = neverAsks.map((token) => NEVER_ASKS_TEXT[token] || token)
+  const items = neverAsks.map(askText)
   if (items.length === 0) return null
   const text = items.length === 1 ? items[0] : `${items.slice(0, -1).join(', ')} or ${items.at(-1)}`
   return `${name} never asks for ${text}.`
 }
 
-// Which organization the message claims to come from: its name in the text,
-// its SMS sender, or one of its domains. orgs = [{ name, records }].
-export function findOrg(text, channels, orgs) {
-  const words = compact(text)
-  const hosts = [...channels.domains, ...channels.emails.map((e) => e.split('@')[1])]
-  const addresses = channels.addresses || []
-  return orgs.find(({ records }) =>
-    (records.display && words.includes(compact(records.display))) ||
-    channels.senders.some((s) => list(records.sms).some((o) => compact(o) === compact(s))) ||
-    hosts.some((h) => list(records.domains).some((d) => domainMatches(h, normalizeHost(d)))) ||
-    addresses.some((a) => list(records['deposit-address']).some((o) => o.toLowerCase() === a))
-  ) || null
+// How a channel appears in the message. Lookalike unicode domains also show their punycode
+// form, so they don't look identical to the real one.
+function shownValue(written, value) {
+  const raw = written?.[value] ?? value
+  return value.includes('xn--') && raw !== value ? `${raw} (${value})` : raw
 }
 
-// org = { name, records } or null; verified = ENS names in `verified-orgs`.
-export function verify({ channels, asks = [], org, verified = [] }) {
-  if (!org) {
-    return {
-      verdict: 'caution', org: null, orgDisplay: null, checks: [], forbidden: [], reminder: null,
-      reasons: ['Could not tell which organization this message claims to come from.'],
-    }
-  }
-  const r = org.records
-  const domains = list(r.domains).map(normalizeHost).filter(Boolean)
-  const phones = list(r.phone).map(normalizePhone).filter(Boolean)
-  const ibans = list(r.iban).map(normalizeIban)
-  const senders = list(r.sms).map(compact)
-  const addresses = list(r['deposit-address']).map((a) => a.toLowerCase())
+// Which organization the message is about. orgs = [{ name, records }].
+// 1. The one it claims to be: its name in the text, or its SMS sender.
+// 2. Otherwise (reverse lookup): the one owning most of the message's channels.
+// Returns { name, records, via: 'name' | 'channel' } or null.
+export function findOrg(text, channels, orgs) {
+  const words = compact(text)
+  const claimed = orgs.find(({ records }) =>
+    (records.display && words.includes(compact(records.display))) ||
+    channels.senders.some((s) => isOfficial('sms', s, records)))
+  if (claimed) return { ...claimed, via: 'name' }
+  return findOrgByChannels(channels, orgs)
+}
 
-  // value = normalized (compared), shown = as written in the message (displayed).
-  // Lookalike unicode domains also show their punycode form, so they don't look like the real one.
-  const written = channels.written || {}
-  const check = (type, value, ok) => {
-    const raw = written[value] ?? value
-    const shown = value.includes('xn--') && raw !== value ? `${raw} (${value})` : raw
-    return { type, label: CHANNEL_LABELS[type], value, shown, ok }
+export function findOrgByChannels(channels, orgs) {
+  const all = channelList(channels)
+  let best = null
+  let bestCount = 0
+  for (const org of orgs) {
+    const count = all.filter(({ type, value }) => isOfficial(type, value, org.records)).length
+    if (count > bestCount) [best, bestCount] = [org, count]
   }
-  const checks = [
-    ...channels.senders.map((v) => check('sms', v, senders.includes(compact(v)))),
-    ...channels.domains.map((v) => check('domain', v, domains.some((d) => domainMatches(v, d)))),
-    ...channels.emails.map((v) => check('email', v, domains.some((d) => domainMatches(v.split('@')[1], d)))),
-    ...channels.phones.map((v) => check('phone', v, phones.some((p) => phoneMatches(v, p)))),
-    ...channels.ibans.map((v) => check('iban', v, ibans.includes(v))),
-    ...(channels.addresses || []).map((v) => check('address', v, addresses.includes(v))),
-  ]
+  return best ? { ...best, via: 'channel' } : null
+}
+
+// org = { name, records, via } or null; verified = ENS names in `verified-orgs`.
+export function verify({ channels, asks = [], org, verified = [] }) {
+  const all = channelList(channels)
+  if (!org) {
+    const shown = all.map(({ value }) => shownValue(channels.written, value))
+    const reasons = shown.length === 0
+      ? ['Could not tell which organization this message claims to come from.']
+      : [
+          `Not an official channel of any organization Vero can check: ${shown.join(', ')}.`,
+          'This is not proof of a scam: Vero can only check organizations that publish their official channels in ENS.',
+        ]
+    return { verdict: 'caution', org: null, orgDisplay: null, via: null, checks: [], forbidden: [], reminder: null, reasons }
+  }
+
+  const r = org.records
+  const name = r.display || org.name
+  const checks = all.map(({ type, value }) => ({
+    type, label: CHANNEL_LABELS[type], value, shown: shownValue(channels.written, value), ok: isOfficial(type, value, r),
+  }))
   const neverAsks = list(r['never-asks']).map((s) => s.toLowerCase())
   const forbidden = asks.filter((ask) => neverAsks.includes(ask))
   const isVerified = verified.includes(org.name)
-  const name = r.display || org.name
 
-  const reasons = checks.map((c) => c.ok
-    ? `The ${c.label} ${c.shown} is official.`
-    : `The ${c.label} ${c.shown} is not in ${name}'s official records.`)
-  for (const ask of forbidden) reasons.push(`${name} says it will never ask for: ${ask}.`)
+  const reasons = []
+  if (org.via === 'channel') reasons.push(`Identified by its channels as ${name} (${org.name}).`)
+  for (const c of checks) {
+    reasons.push(c.ok ? `The ${c.label} ${c.shown} is official.` : `The ${c.label} ${c.shown} is not in ${name}'s official records.`)
+  }
+  for (const ask of forbidden) reasons.push(`${name} never asks for ${askText(ask)}, but this message does.`)
   if (!isVerified) reasons.push(`${org.name} is not in Vero's list of verified organizations.`)
   if (checks.length === 0) reasons.push('No phone number, link, email, IBAN, crypto address or sender to check.')
 
   let verdict = 'official'
   if (checks.some((c) => !c.ok) || forbidden.length > 0) verdict = 'not-official'
   else if (!isVerified || checks.length === 0) verdict = 'caution'
-  return { verdict, org: org.name, orgDisplay: name, checks, forbidden, reminder: neverAsksReminder(name, neverAsks), reasons }
+  return {
+    verdict, org: org.name, orgDisplay: name, via: org.via || 'name', checks, forbidden,
+    reminder: neverAsksReminder(name, neverAsks), reasons,
+  }
 }
 
 // "hxxps://dernobank[.]example/x" -> "https://dernobank.example/x"; "info(at)x.example" -> "info@x.example"
@@ -166,9 +196,8 @@ export function addLlmFindings({ text, channels, asks, org, orgs, verified, unde
   }
   const mergedAsks = union(asks, understanding.asks)
   const claimed = compact(understanding.claimedSender)
-  const mergedOrg = org ||
-    (claimed && orgs.find(({ records }) => records.display && claimed.includes(compact(records.display)))) ||
-    findOrg(text, mergedChannels, orgs)
+  const claimedOrg = claimed && orgs.find(({ records }) => records.display && claimed.includes(compact(records.display)))
+  const mergedOrg = org || (claimedOrg && { ...claimedOrg, via: 'name' }) || findOrg(text, mergedChannels, orgs)
   const merged = verify({ channels: mergedChannels, asks: mergedAsks, org: mergedOrg, verified })
 
   const chosen = RANK[merged.verdict] >= RANK[base.verdict]
@@ -178,4 +207,13 @@ export function addLlmFindings({ text, channels, asks, org, orgs, verified, unde
   const redFlags = understanding.redFlags.filter((flag) => !findAsks(flag).some((a) => chosen.forbidden.includes(a)))
   const warnings = redFlags.map((flag) => `Warning sign: ${flag}.`)
   return { ...chosen, redFlags, reasons: [...chosen.reasons, ...warnings] }
+}
+
+// The LLM may only use facts from the message and the ENS records. Every channel written in its
+// explanation must be one of the message's channels or an official channel of the organization;
+// anything else was invented, and the explanation must be dropped.
+export function isGrounded(explanation, messageChannels, records) {
+  const { asks, written, ...found } = extract(explanation)
+  return channelList(found).every(({ type, value }) =>
+    (messageChannels[KEY_OF[type]] || []).includes(value) || (Boolean(records) && isOfficial(type, value, records)))
 }

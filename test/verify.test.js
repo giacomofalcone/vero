@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { extract } from '../src/extract.js'
-import { verify, findOrg, domainMatches, phoneMatches, addLlmFindings, VERDICT_LABELS } from '../src/verify.js'
+import { verify, findOrg, domainMatches, phoneMatches, addLlmFindings, isGrounded, VERDICT_LABELS } from '../src/verify.js'
 
 // Same values as demobank.eth on Sepolia (the app itself always reads them live).
 const DEMOBANK = {
@@ -80,6 +80,69 @@ test('LLM crypto addresses count only if they are literally in the message', () 
   const r = addLlmFindings({ text, channels, asks, org: DEMOEXCHANGE, orgs: EXCHANGES, verified: ALL, understanding })
   assert.deepEqual(r.channels.addresses, [FAKE_ADDRESS])
   assert.equal(r.verdict, 'not-official')
+})
+
+// --- Reverse lookup: no claimed sender, so the channels say which organization it is ---
+
+const lookup = (text) => check(text, ALL, EXCHANGES)
+
+test('reverse lookup: a bare official phone number', () => {
+  const r = lookup('+44 20 7946 0123')
+  assert.equal(r.org, 'demobank.eth')
+  assert.equal(r.via, 'channel')
+  assert.equal(r.verdict, 'official')
+  assert.equal(r.reasons[0], 'Identified by its channels as Demo Bank (demobank.eth).')
+})
+
+test('reverse lookup: a bare IBAN, a link, an email', () => {
+  assert.equal(lookup('GB62 DEMO 0000 0012 3456 78').org, 'demobank.eth')
+  assert.equal(lookup('https://track.demopost.example/parcel/123').org, 'demopost.eth')
+  assert.equal(lookup('support@demoexchange.example').org, 'demoexchange.eth')
+})
+
+test('reverse lookup: unnamed message with an official number and a fake link -> red', () => {
+  const r = lookup('Your account is locked. Call 020 7946 0123 or unlock it at dernobank.example')
+  assert.equal(r.org, 'demobank.eth')
+  assert.equal(r.verdict, 'not-official')
+})
+
+test('reverse lookup: unknown channel -> caution, not proof of a scam', () => {
+  const r = lookup('07700 900123')
+  assert.equal(r.verdict, 'caution')
+  assert.equal(r.org, null)
+  assert.deepEqual(r.reasons, [
+    'Not an official channel of any organization Vero can check: 07700 900123.',
+    'This is not proof of a scam: Vero can only check organizations that publish their official channels in ENS.',
+  ])
+})
+
+test('the claimed name wins over the reverse lookup', () => {
+  // Demo Bank's real number, in a message claiming to be Demo Post.
+  const r = lookup('Demo Post: call 020 7946 0123 about your parcel')
+  assert.equal(r.org, 'demopost.eth')
+  assert.equal(r.via, 'name')
+  assert.equal(r.verdict, 'not-official')
+})
+
+test('forbidden requests are shown in plain words', () => {
+  const r = lookup('From: DemoExch\nConfirm your seed phrase at https://demoexchange.example')
+  assert.ok(r.reasons.includes('Demo Exchange never asks for your seed phrase (recovery words), but this message does.'))
+  assert.ok(!r.reasons.some((reason) => reason.includes('seed-phrase')))
+})
+
+// --- The explanation may only use channels from the message or the records ---
+
+test('explanation quoting the message and the official records is grounded', () => {
+  const { asks, ...channels } = extract('Demo Bank: call 020 7946 0999 now')
+  const text = "This message doesn't use Demo Bank's official channels: 020 7946 0999 is not its number. Call Demo Bank's official number, +442079460123, or visit demobank.example."
+  assert.ok(isGrounded(text, channels, DEMOBANK.records))
+})
+
+test('explanation inventing a channel is not grounded', () => {
+  const { asks, ...channels } = extract('Demo Bank: call 020 7946 0999 now')
+  assert.ok(!isGrounded('Call Demo Bank on 0800 123 4567 instead.', channels, DEMOBANK.records))
+  assert.ok(!isGrounded('Log in at demobank-help.example instead.', channels, DEMOBANK.records))
+  assert.ok(!isGrounded('Call 0800 123 4567.', channels, null))
 })
 
 test('exchange scam: seed phrase on the official site is still red', () => {

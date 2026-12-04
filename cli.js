@@ -33,7 +33,8 @@ async function printRecords(name) {
 async function printVerdict(message) {
   const result = await checkMessage(message, { org, useLlm: noAiFlag < 0 })
   const who = result.orgDisplay && result.orgDisplay !== result.org ? `${result.orgDisplay} (${result.org})` : result.org
-  console.log(`${VERDICT_LABELS[result.verdict]}${who ? `  claims to be ${who}` : ''}`)
+  const how = result.via === 'channel' ? 'identified as' : 'claims to be'
+  console.log(`${VERDICT_LABELS[result.verdict]}${who ? `  ${how} ${who}` : ''}`)
   for (const reason of result.reasons) console.log(`  - ${reason}`)
   if (result.reminder) console.log(`  ${result.reminder}`)
   if (result.explanation) console.log(`\n${result.explanation}`)
