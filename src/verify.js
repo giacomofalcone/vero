@@ -12,7 +12,8 @@ const RANK = { official: 0, caution: 1, 'not-official': 2 } // higher = more ala
 export const list = (value) => (value || '').split(',').map((s) => s.trim()).filter(Boolean)
 const compact = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
 const union = (a, b) => [...new Set([...a, ...b])]
-export const CHANNEL_LABELS = { sms: 'SMS sender', domain: 'website', email: 'email address', phone: 'phone number', iban: 'IBAN' }
+export const CHANNEL_LABELS = { sms: 'SMS sender', domain: 'website', email: 'email address', phone: 'phone number', iban: 'IBAN', address: 'crypto address' }
+const ADDRESS = /^0x[0-9a-f]{40}$/i
 const NEVER_ASKS_TEXT = {
   password: 'your password',
   pin: 'your PIN',
@@ -52,10 +53,12 @@ export function neverAsksReminder(name, neverAsks) {
 export function findOrg(text, channels, orgs) {
   const words = compact(text)
   const hosts = [...channels.domains, ...channels.emails.map((e) => e.split('@')[1])]
+  const addresses = channels.addresses || []
   return orgs.find(({ records }) =>
     (records.display && words.includes(compact(records.display))) ||
     channels.senders.some((s) => list(records.sms).some((o) => compact(o) === compact(s))) ||
-    hosts.some((h) => list(records.domains).some((d) => domainMatches(h, normalizeHost(d))))
+    hosts.some((h) => list(records.domains).some((d) => domainMatches(h, normalizeHost(d)))) ||
+    addresses.some((a) => list(records['deposit-address']).some((o) => o.toLowerCase() === a))
   ) || null
 }
 
@@ -72,6 +75,7 @@ export function verify({ channels, asks = [], org, verified = [] }) {
   const phones = list(r.phone).map(normalizePhone).filter(Boolean)
   const ibans = list(r.iban).map(normalizeIban)
   const senders = list(r.sms).map(compact)
+  const addresses = list(r['deposit-address']).map((a) => a.toLowerCase())
 
   // value = normalized (compared), shown = as written in the message (displayed).
   // Lookalike unicode domains also show their punycode form, so they don't look like the real one.
@@ -87,6 +91,7 @@ export function verify({ channels, asks = [], org, verified = [] }) {
     ...channels.emails.map((v) => check('email', v, domains.some((d) => domainMatches(v.split('@')[1], d)))),
     ...channels.phones.map((v) => check('phone', v, phones.some((p) => phoneMatches(v, p)))),
     ...channels.ibans.map((v) => check('iban', v, ibans.includes(v))),
+    ...(channels.addresses || []).map((v) => check('address', v, addresses.includes(v))),
   ]
   const neverAsks = list(r['never-asks']).map((s) => s.toLowerCase())
   const forbidden = asks.filter((ask) => neverAsks.includes(ask))
@@ -98,7 +103,7 @@ export function verify({ channels, asks = [], org, verified = [] }) {
     : `The ${c.label} ${c.shown} is not in ${name}'s official records.`)
   for (const ask of forbidden) reasons.push(`${name} says it will never ask for: ${ask}.`)
   if (!isVerified) reasons.push(`${org.name} is not in Vero's list of verified organizations.`)
-  if (checks.length === 0) reasons.push('No phone number, link, email, IBAN or sender to check.')
+  if (checks.length === 0) reasons.push('No phone number, link, email, IBAN, crypto address or sender to check.')
 
   let verdict = 'official'
   if (checks.some((c) => !c.ok) || forbidden.length > 0) verdict = 'not-official'
@@ -117,7 +122,7 @@ function deobfuscate(s) {
 // Channels found by the LLM count only if they literally appear in the message,
 // and only after the same normalization and validation as the code's own channels.
 export function acceptLlmChannels(text, llmChannels) {
-  const found = { domains: [], emails: [], phones: [], ibans: [], written: {} }
+  const found = { domains: [], emails: [], phones: [], ibans: [], addresses: [], written: {} }
   const add = (key, value, asWritten) => {
     found[key].push(value)
     found.written[value] ??= asWritten.trim()
@@ -136,6 +141,8 @@ export function acceptLlmChannels(text, llmChannels) {
     } else if (type === 'iban') {
       const iban = normalizeIban(value)
       if (isValidIban(iban)) add('ibans', iban, asWritten)
+    } else if (type === 'crypto-address' && ADDRESS.test(value)) {
+      add('addresses', value.toLowerCase(), asWritten)
     }
   }
   return found
@@ -154,6 +161,7 @@ export function addLlmFindings({ text, channels, asks, org, orgs, verified, unde
     emails: union(channels.emails, extra.emails),
     phones: union(channels.phones, extra.phones),
     ibans: union(channels.ibans, extra.ibans),
+    addresses: union(channels.addresses || [], extra.addresses),
     written: { ...extra.written, ...channels.written },
   }
   const mergedAsks = union(asks, understanding.asks)

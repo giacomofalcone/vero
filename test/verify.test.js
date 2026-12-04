@@ -33,6 +33,7 @@ const DEMOEXCHANGE = {
     domains: 'demoexchange.example',
     phone: '+441614960123',
     sms: 'DemoExch',
+    'deposit-address': '0x1234567890AbcdEF1234567890aBcdef12345678',
     'never-asks': 'seed-phrase, private-key, password, otp, remote-access',
   },
 }
@@ -49,6 +50,36 @@ test('courier scam: redelivery fee by link', () => {
   assert.equal(r.org, 'demopost.eth')
   assert.equal(r.verdict, 'not-official')
   assert.deepEqual(r.forbidden, ['payment'])
+})
+
+const EXCHANGES = [DEMOBANK, DEMOPOST, DEMOEXCHANGE]
+const FAKE_ADDRESS = '0x9999999999999999999999999999999999999999'
+
+test('official deposit address (any letter case) -> green', () => {
+  const r = check('From: DemoExch\nYour deposit address is 0x1234567890abcdef1234567890ABCDEF12345678', ALL, EXCHANGES)
+  assert.equal(r.verdict, 'official')
+  assert.equal(r.checks.find((c) => c.type === 'address').label, 'crypto address')
+})
+
+test('different deposit address -> red, shown as written', () => {
+  const r = check(`Demo Exchange: wallet upgrade, send your USDT to ${FAKE_ADDRESS} today`, ALL, EXCHANGES)
+  assert.equal(r.org, 'demoexchange.eth')
+  assert.equal(r.verdict, 'not-official')
+  assert.equal(r.reasons[0], `The crypto address ${FAKE_ADDRESS} is not in Demo Exchange's official records.`)
+})
+
+test('a deposit address alone identifies the organization', () => {
+  const r = check('Send funds to 0x1234567890abcdef1234567890abcdef12345678', ALL, EXCHANGES)
+  assert.equal(r.org, 'demoexchange.eth')
+})
+
+test('LLM crypto addresses count only if they are literally in the message', () => {
+  const text = 'Demo Exchange: deposit to 0x9999999999999999999999999999999999999999 now'
+  const { asks, ...channels } = extract(text)
+  const understanding = { claimedSender: '', asks: [], redFlags: [], language: 'English', channels: [{ type: 'crypto-address', asWritten: FAKE_ADDRESS }, { type: 'crypto-address', asWritten: '0x8888888888888888888888888888888888888888' }] }
+  const r = addLlmFindings({ text, channels, asks, org: DEMOEXCHANGE, orgs: EXCHANGES, verified: ALL, understanding })
+  assert.deepEqual(r.channels.addresses, [FAKE_ADDRESS])
+  assert.equal(r.verdict, 'not-official')
 })
 
 test('exchange scam: seed phrase on the official site is still red', () => {

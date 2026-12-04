@@ -116,10 +116,10 @@ Use standard keys where they exist (ENSIP-5 global keys, ENSIP-26 for agents). O
 
 ### Verdict rules (deterministic, `src/verify.js`)
 
-- 🔴 **Not official**: any channel in the message (domain, phone, IBAN, SMS sender, agent endpoint) is not in the organization's records, or the message asks for something in `never-asks`.
+- 🔴 **Not official**: any channel in the message (domain, email, phone, IBAN, crypto address, SMS sender, agent endpoint) is not in the organization's records, or the message asks for something in `never-asks`.
 - 🟡 **Caution**: the organization is not in `verified-orgs`; or no checkable channel was found; or a matching record changed less than 48 hours ago (cooling-off, from `TextUpdated` events).
 - 🟢 **Official**: at least one channel found, all of them match, nothing forbidden is asked, records are stable.
-- Domains are compared on the registrable domain: `login.demobank.example` ✅, `demobank-secure.example` ❌, `dernobank.example` ❌ (typosquatting: "rn" looks like "m"). Phones are normalized; IBANs have spaces removed and are uppercased.
+- Domains are compared on the registrable domain: `login.demobank.example` ✅, `demobank-secure.example` ❌, `dernobank.example` ❌ (typosquatting: "rn" looks like "m"). Phones are normalized; IBANs have spaces removed and are uppercased; crypto addresses (`0x` + 40 hex) are compared case-insensitively with `deposit-address`.
 
 ## 6. ENSv2 on Sepolia — what we already know works
 

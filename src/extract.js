@@ -1,4 +1,5 @@
 // Find the checkable channels in a message: SMS sender, web domains, emails, phones, IBANs,
+// crypto addresses (0x...),
 // plus what the message asks for (password, PIN, OTP...).
 // Pure functions, no network. Each match is blanked out of the text before the next search,
 // so the same characters are never read twice (e.g. IBAN digits are not also a phone number).
@@ -6,6 +7,7 @@
 const FROM_RE = /^[ \t]*(?:from|sender|da|de|von)[ \t]*:[ \t]*(.+)$/im
 const URL_RE = /(?:https?:\/\/|www\.)[^\s<>"']+/giu
 const EMAIL_RE = /[\p{L}\p{N}._%+-]+@((?:[\p{L}\p{N}-]+\.)+\p{L}{2,})/gu
+const ADDRESS_RE = /(?<![\p{L}\p{N}])0x[0-9a-f]{40}(?![\p{L}\p{N}])/giu
 const DOMAIN_RE = /(?<![\p{L}\p{N}@._-])((?:[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?\.)+\p{L}{2,})(?![\p{L}\p{N}-])(?:\/[^\s<>"']*)?/gu
 const IBAN_RE = /(?<![\p{L}\p{N}])[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,3})?(?![\p{L}\p{N}])/giu
 const PHONE_RE = /(?<![\p{L}\p{N}+])\+?\(?\d[\d ()-]{5,}\d(?![\p{L}\p{N}])/gu
@@ -86,7 +88,7 @@ function take(text, re, pick, into) {
   })
 }
 
-// -> { senders, domains, emails, phones, ibans } as normalized values (used for comparing),
+// -> { senders, domains, emails, phones, ibans, addresses } as normalized values (used for comparing),
 //    `written` mapping each normalized value to how it appears in the message (used for display),
 //    and `asks`.
 export function extract(message) {
@@ -95,6 +97,7 @@ export function extract(message) {
   const emails = new Map()
   const phones = new Map()
   const ibans = new Map()
+  const addresses = new Map()
   let text = message
 
   // SMS sender from a "From: DemoBank" line. Emails and phone numbers there are found below.
@@ -115,6 +118,7 @@ export function extract(message) {
     const clean = email.replace(TRAILING_PUNCT, '')
     return [clean.toLowerCase(), clean]
   }, emails)
+  text = take(text, ADDRESS_RE, (address) => [address.toLowerCase(), address], addresses)
   text = take(text, DOMAIN_RE, (_, host) => {
     const tld = host.split('.').pop().toLowerCase()
     return NOT_TLDS.has(tld) ? null : [normalizeHost(host), host]
@@ -125,13 +129,14 @@ export function extract(message) {
   }, ibans)
   take(text, PHONE_RE, (raw) => [normalizePhone(raw), raw], phones)
 
-  const all = [senders, domains, emails, phones, ibans]
+  const all = [senders, domains, emails, phones, ibans, addresses]
   return {
     senders: [...senders.keys()],
     domains: [...domains.keys()],
     emails: [...emails.keys()],
     phones: [...phones.keys()],
     ibans: [...ibans.keys()],
+    addresses: [...addresses.keys()],
     written: Object.fromEntries(all.flatMap((m) => [...m])),
     asks: findAsks(message),
   }

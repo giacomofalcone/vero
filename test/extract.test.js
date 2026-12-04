@@ -73,7 +73,20 @@ test('From line with a phone or an email is not an SMS sender', () => {
 })
 
 test('a message without channels', () => {
-  assert.deepEqual(extract('Hi, how are you?'), { senders: [], domains: [], emails: [], phones: [], ibans: [], written: {}, asks: [] })
+  assert.deepEqual(extract('Hi, how are you?'), { senders: [], domains: [], emails: [], phones: [], ibans: [], addresses: [], written: {}, asks: [] })
+})
+
+test('crypto addresses: found, lowercased, remembered as written, not read as phone or IBAN', () => {
+  const r = extract('Deposit USDT to 0x1234567890AbcdEF1234567890aBcdef12345678 before 18:00.')
+  assert.deepEqual(r.addresses, ['0x1234567890abcdef1234567890abcdef12345678'])
+  assert.equal(r.written['0x1234567890abcdef1234567890abcdef12345678'], '0x1234567890AbcdEF1234567890aBcdef12345678')
+  assert.deepEqual(r.phones, [])
+  assert.deepEqual(r.ibans, [])
+})
+
+test('too short or too long hex strings are not addresses', () => {
+  assert.deepEqual(extract('tx 0x1234567890abcdef1234567890abcdef1234567').addresses, [])
+  assert.deepEqual(extract('hash 0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef').addresses, [])
 })
 
 test('each channel remembers how it was written', () => {
