@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { extract } from '../src/extract.js'
 import { findOrg, verify } from '../src/verify.js'
-import { toView, officialChannels, summary } from '../src/api.js'
+import { toView, officialChannels, summary, handleHealth } from '../src/api.js'
 
 const DEMOBANK = {
   name: 'demobank.eth',
@@ -50,6 +50,14 @@ test('yellow without organization: no official channels section', () => {
   assert.equal(view.verdict, 'caution')
   assert.deepEqual(view.officialChannels, [])
   assert.match(view.text, /not proof of a scam/)
+})
+
+test('health says what the deployment uses, never the secrets themselves', async () => {
+  const health = await (await handleHealth()).json()
+  assert.equal(health.store, 'memory') // no Upstash variables in tests
+  assert.equal(health.storeOk, true)
+  assert.match(health.llm, /^(configured|missing)$/)
+  assert.deepEqual(health.networks, { orgs: 'sepolia', identity: 'sepolia' })
 })
 
 test('the AI explanation is the main text when present', () => {

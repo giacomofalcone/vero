@@ -5,7 +5,7 @@
   "description": "Check if a message really comes from who it claims to be, using official channels published in ENS.",
   "type": "module",
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "scripts": {
     "start": "node server.js",

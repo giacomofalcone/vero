@@ -72,7 +72,7 @@ Links: [ENSIP-25](https://docs.ens.domains/ensip/25) · [ENSIP-26](https://docs.
 
 ## 5. Technical choices (fixed)
 
-- JavaScript (ES modules) on Node.js 20+ (Giacomo has v26). No TypeScript, no build step, no frontend framework: plain HTML/CSS/JS for the page.
+- JavaScript (ES modules) on Node.js 22+ (Giacomo has v26; Vercel supports 22, 24, 26). No TypeScript, no build step, no frontend framework: plain HTML/CSS/JS for the page.
 - viem for everything on-chain. Other dependencies only when a brick needs them (LLM SDK, MCP SDK, Telegram…).
 - Tests with Node's built-in runner (`node --test`).
 - Chains: the demo organizations and `verified-orgs` (on `vero.eth`) stay on Sepolia, because they are fictional; the server reads them there. Only Vero's agent name, `verocheck.eth`, goes on mainnet (12 months, ENSIP-26 records), so agents can find Vero. Two separate settings in `src/network.js`, default all Sepolia.

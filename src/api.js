@@ -1,8 +1,9 @@
 // Web API, written as standard Request -> Response handlers so the same code runs
 // on Vercel (api/*.js) and in the local server (server.js).
 import { client } from './ens.js'
-import { ORGS_NET } from './network.js'
+import { ORGS_NET, IDENTITY_NET } from './network.js'
 import { checkMessage } from './check.js'
+import { llmAvailable } from './llm.js'
 import { list, askText, displayPhone } from './verify.js'
 import { LIMITS, countCheck, takeLlmBudget } from './limits.js'
 import { createStore } from './store.js'
@@ -43,6 +44,22 @@ export async function handleCheck(request) {
     console.error('check failed:', e)
     return json({ error: 'Could not read the official records right now. Please try again.' }, 502)
   }
+}
+
+// GET /api/health  what this deployment is using. Never shows secrets, only whether they are set.
+export async function handleHealth() {
+  let storeOk = true
+  try {
+    await store.get('health')
+  } catch {
+    storeOk = false
+  }
+  return json({
+    store: store.kind, // 'redis' online; 'memory' means the Upstash variables are missing
+    storeOk,
+    llm: llmAvailable() ? 'configured' : 'missing',
+    networks: { orgs: ORGS_NET.name, identity: IDENTITY_NET.name },
+  })
 }
 
 const NOTES = {
