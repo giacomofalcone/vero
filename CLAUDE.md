@@ -31,9 +31,9 @@ Guidance for Claude Code in this repository. Read all of it before doing anythin
 
 **Invisible blockchain.** The user never touches a wallet or sees a hash: they paste a message and get 🟢 / 🔴 / 🟡 with a short explanation.
 
-**Who is the real Banca Demo?** Vero keeps the list of verified organizations on-chain, in a text record of `vero.eth` (`verified-orgs`). In production an organization's ENS name would be its own web domain (ENS supports DNS names), which people already know.
+**Who is the real Demo Bank?** Vero keeps the list of verified organizations on-chain, in a text record of `vero.eth` (`verified-orgs`). In production an organization's ENS name would be its own web domain (ENS supports DNS names), which people already know.
 
-All organizations in the demo are fictional (e.g. "Banca Demo"). Never publish records claiming to be a real organization: that would itself be impersonation.
+All organizations in the demo are fictional (e.g. "Demo Bank", `demobank.eth`). Never publish records claiming to be a real organization: that would itself be impersonation.
 
 ## 3. The hackathon
 
@@ -92,15 +92,15 @@ test/            tests
 
 ### Records schema (proposal — finalize in brick 2)
 
-On the organization's name (e.g. `bancademo.eth`), one text record per channel, comma-separated values:
+On the organization's name (e.g. `demobank.eth`), one text record per channel, comma-separated values:
 
 | Key | Example |
 |---|---|
-| `display` | Banca Demo |
-| `domains` | bancademo.it, bancademo.com (official web **and** email domains; subdomains allowed) |
-| `phone` | +390212345678 |
-| `sms` | BancaDemo |
-| `iban` | IT60X0542811101000000123456 |
+| `display` | Demo Bank |
+| `domains` | demobank.com, demobank.co.uk (official web **and** email domains; subdomains allowed) |
+| `phone` | +442079460123 (UK range reserved for fiction) |
+| `sms` | DemoBank |
+| `iban` | GB62DEMO00000012345678 |
 | `never-asks` | password, pin, otp, remote-access, crypto |
 | `com.twitter`, `org.telegram` | official handles |
 | `agent-context`, `agent-endpoint[mcp]` | the organization's official AI agent (ENSIP-26) |
@@ -114,7 +114,7 @@ Use standard keys where they exist (ENSIP-5 global keys, ENSIP-26 for agents). O
 - 🔴 **Not official**: any channel in the message (domain, phone, IBAN, SMS sender, agent endpoint) is not in the organization's records, or the message asks for something in `never-asks`.
 - 🟡 **Caution**: the organization is not in `verified-orgs`; or no checkable channel was found; or a matching record changed less than 48 hours ago (cooling-off, from `TextUpdated` events).
 - 🟢 **Official**: at least one channel found, all of them match, nothing forbidden is asked, records are stable.
-- Domains are compared on the registrable domain: `login.bancademo.it` ✅, `bancademo-sicurezza.it` ❌, `bancademo.it.evil.com` ❌. Phones are normalized; IBANs have spaces removed and are uppercased.
+- Domains are compared on the registrable domain: `login.demobank.com` ✅, `demobank-security.com` ❌, `demobank.com.evil.com` ❌. Phones are normalized; IBANs have spaces removed and are uppercased.
 
 ## 6. ENSv2 on Sepolia — what we already know works
 
@@ -154,7 +154,7 @@ Each brick is small, runnable, part of the final product, and gets 1 or 2 commit
 **Friday Dec 4 — the core, in the terminal (MVP without AI)**
 0. Add this `CLAUDE.md`; add Claude Code to `AI_USAGE.md`.
 1. `package.json` + `src/ens.js` + `cli.js`: `node cli.js vero.eth` prints its records.
-2. Create Banca Demo: a script registers `bancademo.eth` with its own wallet and resolver and writes its official channels; add `verified-orgs` to `vero.eth`. Check with `node cli.js bancademo.eth`.
+2. Create Demo Bank: a script registers `demobank.eth` with its own wallet and resolver and writes its official channels; add `verified-orgs` to `vero.eth`. Check with `node cli.js demobank.eth`.
 3. `src/extract.js`: find the channels in a message, with tests.
 4. `src/verify.js`: compare with the records → 🟢 / 🔴 / 🟡 with reasons, with tests on real and fake messages. `node cli.js "message text"` prints the verdict.
 
@@ -164,7 +164,7 @@ Each brick is small, runnable, part of the final product, and gets 1 or 2 commit
 6. Web page: paste a message, see the verdict.
 7. Deploy online (the live demo link is required). Auto-deploy from GitHub on every push. Choose the host here.
 8. Agent identity: MCP tool `verify_counterparty` on the server, plus ENSIP-26 records on `vero.eth` pointing to it. The organization's official agent endpoint is checked like any other channel.
-9. Enhanced Access Control: Banca Demo's agent wallet can update only some records (e.g. `phone`), not `iban`. Show it working and failing.
+9. Enhanced Access Control: Demo Bank's agent wallet can update only some records (e.g. `phone`), not `iban`. Show it working and failing.
 10. History + cooling-off: show when each record changed; an IBAN changed less than 48 hours ago gives 🟡. Add a script that simulates an attack by changing the IBAN.
 
 **Sunday Dec 6 — finish and submit (deadline 18:00 Rome)**
@@ -177,10 +177,10 @@ Priorities: bricks 1–7 are the minimum to submit. 8–10 make us competitive f
 
 ## 8. Demo story (video, 2–4 minutes)
 
-1. Fake SMS: "Banca Demo: suspicious access, call 02…, tell us the OTP" → 🔴 the number isn't official, and Banca Demo never asks for an OTP.
+1. Fake SMS: "Demo Bank: suspicious login on your account. Call us now on 020 7946 0999 and read us the one-time code we sent you." → 🔴 the number isn't official, and Demo Bank never asks for an OTP.
 2. Real message from an official channel → 🟢.
-3. Attack: Banca Demo's IBAN was changed 10 minutes ago → 🟡 cooling-off.
-4. Agent to agent: a payment agent finds Vero through `vero.eth` and asks whether "Banca Demo's agent" endpoint or IBAN is official → it refuses the fake one.
+3. Attack: Demo Bank's IBAN was changed 10 minutes ago → 🟡 cooling-off.
+4. Agent to agent: a payment agent finds Vero through `vero.eth` and asks whether "Demo Bank's agent" endpoint or IBAN is official → it refuses the fake one.
 5. Enhanced Access Control: the bank's agent can edit phone numbers, but its IBAN change is rejected on-chain.
 
 ## 9. Safety rules
