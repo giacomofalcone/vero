@@ -3,7 +3,7 @@
 // and explain the result. If the LLM is missing or fails, the code's verdict is returned as is.
 import { getRecords } from './ens.js'
 import { extract } from './extract.js'
-import { REGISTRY, list, findOrg, verify, addLlmFindings, isGrounded } from './verify.js'
+import { REGISTRY, list, findOrg, verify, addLlmFindings, isGrounded, displayPhone } from './verify.js'
 import { llmAvailable, understand, explain } from './llm.js'
 
 // orgName forces the organization; useLlm: false gives the deterministic verdict only.
@@ -23,7 +23,7 @@ export async function checkMessage(text, { org: orgName, useLlm = true } = {}) {
     const understanding = await understand(text)
     const result = addLlmFindings({ text, channels, asks, org, orgs, verified, understanding })
     const records = orgs.find((o) => o.name === result.org)?.records
-    const contacts = records ? { phone: list(records.phone), website: list(records.domains) } : {}
+    const contacts = records ? { phone: list(records.phone).map(displayPhone), website: list(records.domains) } : {}
     const explanation = await explain(text, result, understanding.language, contacts)
     if (!isGrounded(explanation, result.channels, records)) {
       return { ...result, explanation: null, llm: 'error', llmError: 'the explanation mentioned a channel that is not in the message or the records' }

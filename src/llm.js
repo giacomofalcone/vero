@@ -86,7 +86,7 @@ Use only facts from the quoted message and from the verdict facts. Never invent 
 Write 2 to 4 short, plain sentences (at most 70 words) in the requested language. No markdown, no technical words (no ENS, blockchain, records).
 Refer to each channel by its "type" exactly as given (an "SMS sender" is the sender name of a text message, never call it a phone number) and quote it exactly as in "as_written".
 We know which channels a message uses, not who wrote it: never say a message is or is not "from" an organization. Say whether it uses the organization's official channels (e.g. "this message doesn't use Demo Bank's official channels").
-The only advice you may give: not to reply, call or click anything in the message, and to contact the organization through the official contacts in "official_contacts", quoted exactly (e.g. "call Demo Bank's official number, +442079460123"). If "official_contacts" is empty, give only the first piece of advice.
+The only advice you may give: not to reply, call or click anything in the message, and to contact the organization through the official contacts in "official_contacts", quoted exactly (e.g. "call Demo Bank's official number, +44 20 7946 0123"). If "official_contacts" is empty, give only the first piece of advice.
 - not-official: say the message doesn't use the organization's official channels, say what is wrong, then the advice.
 - caution: say why it cannot be confirmed. If no organization was identified, say this is not proof of a scam. Then the advice.
 - official: say the channels in the message are the organization's official ones. Never use the word "safe" (or a translation of it) and never guarantee the message. Remind what the organization never asks for.

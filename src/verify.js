@@ -48,6 +48,23 @@ export function phoneMatches(phone, official) {
   return official.endsWith(national) && prefix >= 2 && prefix <= 4
 }
 
+// Display only (comparisons always use the normalized form): "+442079460123" -> "+44 20 7946 0123".
+// Knows UK numbers (the demo uses UK numbers reserved for fiction); returns null otherwise.
+export function formatPhone(normalized) {
+  const uk = normalized.match(/^\+44(\d{10})$/)
+  if (!uk) return null
+  const n = uk[1]
+  if (/^2/.test(n)) return `+44 ${n.slice(0, 2)} ${n.slice(2, 6)} ${n.slice(6)}` // 20 7946 0123
+  if (/^(?:1\d1|11\d)/.test(n)) return `+44 ${n.slice(0, 3)} ${n.slice(3, 6)} ${n.slice(6)}` // 113 496 0123
+  return `+44 ${n.slice(0, 4)} ${n.slice(4)}` // 7700 900123
+}
+
+// A phone number for people to read: formatted if possible, otherwise as given.
+export const displayPhone = (value) => {
+  const normalized = normalizePhone(value)
+  return (normalized && formatPhone(normalized)) || value
+}
+
 // Is this (normalized) channel one of the organization's official ones?
 export function isOfficial(type, value, records) {
   switch (type) {
@@ -70,9 +87,11 @@ export function neverAsksReminder(name, neverAsks) {
 }
 
 // How a channel appears in the message. Lookalike unicode domains also show their punycode
-// form, so they don't look identical to the real one.
-function shownValue(written, value) {
+// form, so they don't look identical to the real one. Phone numbers written without spaces
+// ("+442079460999") are formatted for reading.
+function shownValue(written, value, type) {
   const raw = written?.[value] ?? value
+  if (type === 'phone' && /^\+?\d+$/.test(raw)) return formatPhone(value) || raw
   return value.includes('xn--') && raw !== value ? `${raw} (${value})` : raw
 }
 
@@ -104,7 +123,7 @@ export function findOrgByChannels(channels, orgs) {
 export function verify({ channels, asks = [], org, verified = [] }) {
   const all = channelList(channels)
   if (!org) {
-    const shown = all.map(({ value }) => shownValue(channels.written, value))
+    const shown = all.map(({ type, value }) => shownValue(channels.written, value, type))
     const reasons = shown.length === 0
       ? ['Could not tell which organization this message claims to come from.']
       : [
@@ -117,7 +136,7 @@ export function verify({ channels, asks = [], org, verified = [] }) {
   const r = org.records
   const name = r.display || org.name
   const checks = all.map(({ type, value }) => ({
-    type, label: CHANNEL_LABELS[type], value, shown: shownValue(channels.written, value), ok: isOfficial(type, value, r),
+    type, label: CHANNEL_LABELS[type], value, shown: shownValue(channels.written, value, type), ok: isOfficial(type, value, r),
   }))
   const neverAsks = list(r['never-asks']).map((s) => s.toLowerCase())
   const forbidden = asks.filter((ask) => neverAsks.includes(ask))

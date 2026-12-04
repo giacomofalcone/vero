@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { extract } from '../src/extract.js'
-import { verify, findOrg, domainMatches, phoneMatches, addLlmFindings, isGrounded, VERDICT_LABELS } from '../src/verify.js'
+import { verify, findOrg, domainMatches, phoneMatches, addLlmFindings, isGrounded, formatPhone, displayPhone, VERDICT_LABELS } from '../src/verify.js'
 
 // Same values as demobank.eth on Sepolia (the app itself always reads them live).
 const DEMOBANK = {
@@ -285,6 +285,21 @@ test('red flags are added as warnings without changing the color', () => {
   const r = checkWithLlm('From: DemoBank\nSee https://demobank.example today', { redFlags: ['urgent deadline'] })
   assert.equal(r.verdict, 'official')
   assert.ok(r.reasons.includes('Warning sign: urgent deadline.'))
+})
+
+test('phone numbers are formatted for display only', () => {
+  assert.equal(formatPhone('+442079460123'), '+44 20 7946 0123')
+  assert.equal(formatPhone('+441134960123'), '+44 113 496 0123')
+  assert.equal(formatPhone('+441614960123'), '+44 161 496 0123')
+  assert.equal(formatPhone('+447700900123'), '+44 7700 900123')
+  assert.equal(formatPhone('+390212345678'), null)
+  assert.equal(displayPhone('+442079460123'), '+44 20 7946 0123') // record value, e.g. for the LLM's official contacts
+  assert.equal(displayPhone('+390212345678'), '+390212345678')
+})
+
+test('a phone written without spaces is formatted in the reasons; one with spaces stays as written', () => {
+  assert.equal(check('Demo Bank: call +442079460999').reasons[0], "The phone number +44 20 7946 0999 is not in Demo Bank's official records.")
+  assert.equal(check('Demo Bank: call 020 7946 0999').reasons[0], "The phone number 020 7946 0999 is not in Demo Bank's official records.")
 })
 
 test('domain and phone matching rules', () => {

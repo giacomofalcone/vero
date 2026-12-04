@@ -31,7 +31,7 @@ Guidance for Claude Code in this repository. Read all of it before doing anythin
 
 **Fixed rule: the LLM can only add alarm signals.** It never removes a signal found by the code and never makes a verdict more favorable (🔴 stays 🔴, 🟡 never becomes 🟢). Texts for the user are in English. 🟢 says "Official channels", never "Safe", and reminds what the organization never asks for (e.g. "Demo Bank never asks for your PIN or one-time codes").
 
-**Fixed rule: the explanation uses only facts.** The LLM may use only facts from the message and from the ENS records; it never invents channels or details (no "official app", no "number on your card" unless they are in the records). Its only advice: don't reply, call or click, and contact the organization through its official channels, quoted from the records (e.g. "call Demo Bank's official number, +442079460123"). We know which channels a message uses, not who wrote it: say "this message doesn't use Demo Bank's official channels", never "this message is not from Demo Bank". Code enforces part of it: an explanation containing a channel that is neither in the message nor in the records is dropped. Forbidden requests are shown in plain words ("your seed phrase", not "seed-phrase").
+**Fixed rule: the explanation uses only facts.** The LLM may use only facts from the message and from the ENS records; it never invents channels or details (no "official app", no "number on your card" unless they are in the records). Its only advice: don't reply, call or click, and contact the organization through its official channels, quoted from the records (e.g. "call Demo Bank's official number, +44 20 7946 0123"; phone numbers are formatted in code for display only, records stay unformatted). We know which channels a message uses, not who wrote it: say "this message doesn't use Demo Bank's official channels", never "this message is not from Demo Bank". Code enforces part of it: an explanation containing a channel that is neither in the message nor in the records is dropped. Forbidden requests are shown in plain words ("your seed phrase", not "seed-phrase").
 
 **Invisible blockchain.** The user never touches a wallet or sees a hash: they paste a message and get 🟢 / 🔴 / 🟡 with a short explanation.
 
@@ -175,7 +175,7 @@ Each brick is small, runnable, part of the final product, and gets 1 or 2 commit
 7. Deploy online (the live demo link is required). Auto-deploy from GitHub on every push. Choose the host here. Set the anti-abuse limits through the host's environment variables and check they work online.
 8. Agent identity: MCP tool `verify_counterparty` on the server, plus ENSIP-26 records on `vero.eth` pointing to it. The organization's official agent endpoint is checked like any other channel.
 9. Enhanced Access Control: Demo Bank's agent wallet can update only some records (e.g. `phone`), not `iban`. Show it working and failing.
-10. History + cooling-off: show when each record changed; an IBAN changed less than 48 hours ago gives 🟡. Add a script that simulates an attack by changing the IBAN.
+10. History + cooling-off: show when each record changed; an IBAN changed less than 48 hours ago gives 🟡. Cooling-off applies only when an existing record changes value, never to its first write (the demo organizations were created on Dec 4, so their records must not trigger it). Add a script that simulates an attack by changing the IBAN.
 
 **Sunday Dec 6 — finish and submit (deadline 18:00 Rome)**
 
