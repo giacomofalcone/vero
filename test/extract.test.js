@@ -1,0 +1,77 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { extract, normalizePhone, isValidIban } from '../src/extract.js'
+
+test('fake SMS from the demo story', () => {
+  const r = extract('Demo Bank: suspicious login on your account. Call us now on 020 7946 0999 and read us the one-time code we sent you.')
+  assert.deepEqual(r.phones, ['02079460999'])
+  assert.deepEqual(r.domains, [])
+  assert.deepEqual(r.ibans, [])
+})
+
+test('domains from links, www and bare hosts', () => {
+  const r = extract('Log in at https://login.demobank.example/verify?id=123456789, or www.demobank-secure.example, or dernobank.example/login.')
+  assert.deepEqual(r.domains, ['login.demobank.example', 'www.demobank-secure.example', 'dernobank.example'])
+  assert.deepEqual(r.phones, []) // digits inside the link are not a phone
+})
+
+test('domain at the end of a sentence, uppercase', () => {
+  assert.deepEqual(extract('Visit DemoBank.Example.').domains, ['demobank.example'])
+})
+
+test('lookalike unicode domain becomes punycode', () => {
+  const [domain] = extract('Go to https://dеmobank.example now').domains // Cyrillic "е"
+  assert.ok(domain.startsWith('xn--'))
+  assert.notEqual(domain, 'demobank.example')
+})
+
+test('file names and abbreviations are not domains', () => {
+  assert.deepEqual(extract('See the attached report.pdf, e.g. page 2, i.e. the summary.').domains, [])
+})
+
+test('emails, without counting their domain twice', () => {
+  const r = extract('Write to Support@DemoBank.example.')
+  assert.deepEqual(r.emails, ['support@demobank.example'])
+  assert.deepEqual(r.domains, [])
+})
+
+test('IBAN with and without spaces, and not read as a phone', () => {
+  const r = extract('Pay to GB62 DEMO 0000 0012 3456 78 or GB62DEMO00000012345678 today')
+  assert.deepEqual(r.ibans, ['GB62DEMO00000012345678'])
+  assert.deepEqual(r.phones, [])
+})
+
+test('IBAN with a wrong check digit is ignored', () => {
+  assert.deepEqual(extract('Pay to GB00DEMO00000012345678').ibans, [])
+  assert.equal(isValidIban('GB62DEMO00000012345678'), true)
+})
+
+test('phone formats are normalized', () => {
+  const r = extract('Call +44 20 7946 0123, 0044 20 7946 0123, +44 (0)20 7946 0123 or (020) 7946-0123.')
+  assert.deepEqual(r.phones, ['+442079460123', '02079460123'])
+  assert.equal(normalizePhone('347 123 4567'), '3471234567')
+})
+
+test('codes, amounts, account numbers and dates are not phones', () => {
+  const r = extract('Your code is 482913. Amount £1,250.00 from account 12345678 on 04/12/2026 at 18:00.')
+  assert.deepEqual(r.phones, [])
+})
+
+test('SMS sender from a From line', () => {
+  const r = extract('From: DemoBank\nYour card has been blocked. Visit dernobank.example')
+  assert.deepEqual(r.senders, ['DemoBank'])
+  assert.deepEqual(r.domains, ['dernobank.example'])
+})
+
+test('From line with a phone or an email is not an SMS sender', () => {
+  const a = extract('From: +44 20 7946 0999\nHello')
+  assert.deepEqual(a.senders, [])
+  assert.deepEqual(a.phones, ['+442079460999'])
+  const b = extract('From: Demo Bank <alerts@demobank-secure.example>\nHello')
+  assert.deepEqual(b.senders, [])
+  assert.deepEqual(b.emails, ['alerts@demobank-secure.example'])
+})
+
+test('a message without channels', () => {
+  assert.deepEqual(extract('Hi, how are you?'), { senders: [], domains: [], emails: [], phones: [], ibans: [] })
+})
