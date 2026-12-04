@@ -73,5 +73,14 @@ test('From line with a phone or an email is not an SMS sender', () => {
 })
 
 test('a message without channels', () => {
-  assert.deepEqual(extract('Hi, how are you?'), { senders: [], domains: [], emails: [], phones: [], ibans: [] })
+  assert.deepEqual(extract('Hi, how are you?'), { senders: [], domains: [], emails: [], phones: [], ibans: [], asks: [] })
+})
+
+test('what the message asks for', () => {
+  assert.deepEqual(extract('Read us the one-time code and install AnyDesk.').asks, ['otp', 'remote-access'])
+  assert.deepEqual(extract('Confirm your PIN and password here.').asks, ['password', 'pin'])
+})
+
+test('"we will never ask" is not a request', () => {
+  assert.deepEqual(extract('Your statement is ready. We will never ask for your PIN or password.').asks, [])
 })
