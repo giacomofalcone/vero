@@ -175,13 +175,14 @@ How things work (all verified on Sepolia):
 
 ## Status (Dec 4)
 
-- Done: bricks 1–6 (incl. 5b, 5c). Hosting chosen: Vercel + Upstash Redis. Local server listens on 127.0.0.1 (`HOST` to change).
+- Done: bricks 1–7 (incl. 5b, 5c). Live demo: https://vero-lilac.vercel.app (Vercel + Upstash Redis, auto-deploy from `main`; `/api/health` shows store and LLM status, never secrets). If Redis fails or its free quota runs out, memory counters take over. Local server listens on 127.0.0.1 (`HOST` to change).
+- Note when the AI explanation is missing, by cause: minute limit ("try again in a minute"), daily limit per IP or global ("paused for today"), error or no AI ("not available right now"); always "The verdict isn't affected: it comes from the official records."
 - Page rules: minimal black and white, the only colors are the verdicts'; Geist; one text size (16px) and one line height for everything except the "vero" wordmark and the bottom line "Demo on Sepolia testnet · … · GitHub" (13px, #525252); hierarchy only through weight (600/700) and color (#0A0A0A, #525252, verdict colors). Text from the server is inserted as text, never HTML.
 - LLM rules: see §2 (only adds alarms; explanation uses only facts from the message and the records; "doesn't use X's official channels", never "not from X").
 - Mainnet: ENSv2 is live on mainnet since Oct 27, 2026. Decision (Dec 4): only Vero's agent name `verocheck.eth` goes on mainnet (registered for 12 months, ENSIP-26 records); organizations and `verified-orgs` stay on Sepolia.
 - Next, in order:
   1. Single text size: CSS updated, check it in the browser.
-  2. Brick 7 (deploy).
+  2. Brick 8 (agent identity: MCP tool + ENSIP-26 records).
 - Mainnet preparation done (§6). To decide before registering `verocheck.eth`: how to handle its mainnet key and the real USDC.
 
 ## 7. The plan — bricks in order
@@ -201,7 +202,7 @@ Each brick is small, runnable, part of the final product, and gets 1 or 2 commit
 5b. All demo organizations from `scripts/orgs.json` (Demo Bank, Demo Post, Demo Exchange); crypto deposit addresses as a channel.
 5c. Reverse lookup of channels across all verified organizations; the explanation uses only facts from the message and the records.
 6. Web page: paste a message, see the verdict. Anti-abuse limits, all configurable in one place: rate limit per IP (5 per minute, 100 per day), global cap of 500 LLM calls per day, cache for identical messages, and fallback to the deterministic verdict when the LLM is unavailable or a limit is reached.
-7. Deploy online (the live demo link is required) on Vercel (Hobby), with Upstash Redis for counters and cache. Auto-deploy from GitHub on every push. Set `ANTHROPIC_API_KEY`, the Upstash variables and (optionally) the anti-abuse limits through Vercel's environment variables, and check they work online.
+7. ✅ Done Dec 4: https://vero-lilac.vercel.app. Deploy online (the live demo link is required) on Vercel (Hobby), with Upstash Redis for counters and cache. Auto-deploy from GitHub on every push. Set `ANTHROPIC_API_KEY`, the Upstash variables and (optionally) the anti-abuse limits through Vercel's environment variables, and check they work online.
 8. Agent identity: MCP tool `verify_counterparty` on the server, plus ENSIP-26 records on Vero's agent name pointing to it (`verocheck.eth` on mainnet). The organization's official agent endpoint is checked like any other channel.
 9. Enhanced Access Control: Demo Bank's agent wallet can update only some records (e.g. `phone`), not `iban`. Show it working and failing.
 10. History + cooling-off: show when each record changed; an IBAN changed less than 48 hours ago gives 🟡. Cooling-off applies only when an existing record changes value, never to its first write (the demo organizations were created on Dec 4, so their records must not trigger it). Cooling-off also applies to `verified-orgs`: an organization added to the list less than 48 hours ago gives 🟡, but not the organizations present since the list's first write. Add a script that simulates an attack by changing the IBAN.

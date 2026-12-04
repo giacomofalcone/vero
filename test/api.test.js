@@ -36,7 +36,7 @@ test('without the AI: deterministic main text and a discreet note', () => {
   const view = toView(codeOnly('Demo Bank: call 020 7946 0999 now'), '0x0000000000000000000000000000000000000001')
   assert.equal(view.verdict, 'not-official')
   assert.equal(view.text, "This message doesn't use Demo Bank's official channels. Don't reply, call or click anything in it.")
-  assert.match(view.note, /verdict comes from the comparison/)
+  assert.match(view.note, /isn't available right now/)
   assert.equal(view.resolverUrl, 'https://sepolia.etherscan.io/address/0x0000000000000000000000000000000000000001')
 })
 
@@ -58,6 +58,15 @@ test('health says what the deployment uses, never the secrets themselves', async
   assert.equal(health.storeOk, true)
   assert.match(health.llm, /^(configured|missing)$/)
   assert.deepEqual(health.networks, { orgs: 'sepolia', identity: 'sepolia' })
+})
+
+test('the note says why the AI explanation is missing', () => {
+  const note = (llm) => toView({ ...codeOnly('Demo Bank: call 020 7946 0999 now'), llm }).note
+  assert.equal(note('limited-minute'), "Short explanation for now. Try again in a minute for the full one. The verdict isn't affected: it comes from the official records.")
+  assert.equal(note('limited-day'), "Short explanation: full explanations are paused for today. The verdict isn't affected: it comes from the official records.")
+  const unavailable = "Short explanation: the full one isn't available right now, try again later. The verdict isn't affected: it comes from the official records."
+  assert.equal(note('error'), unavailable)
+  assert.equal(note('off'), unavailable)
 })
 
 test('the AI explanation is the main text when present', () => {

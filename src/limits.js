@@ -20,7 +20,8 @@ const today = () => new Date().toISOString().slice(0, 10)
 // Counters store a hash of the IP, never the IP itself.
 const ipKey = (ip) => createHash('sha256').update(String(ip)).digest('hex').slice(0, 16)
 
-// Counts one check for this IP. Returns false if the IP is over its per-minute or per-day limit.
+// Counts one check for this IP. Returns the limit it is over, 'day' or 'minute', or null if none.
+// 'day' wins when both are over: waiting a minute wouldn't help.
 export async function countCheck(store, ip) {
   const id = ipKey(ip)
   const minute = Math.floor(Date.now() / 60_000)
@@ -28,7 +29,9 @@ export async function countCheck(store, ip) {
     store.incr(`rl:m:${id}:${minute}`, 60),
     store.incr(`rl:d:${id}:${today()}`, 86_400),
   ])
-  return perMinute <= LIMITS.checksPerMinutePerIp && perDay <= LIMITS.checksPerDayPerIp
+  if (perDay > LIMITS.checksPerDayPerIp) return 'day'
+  if (perMinute > LIMITS.checksPerMinutePerIp) return 'minute'
+  return null
 }
 
 // Reserves the LLM calls of one check from the global daily budget. Returns false if it's used up.

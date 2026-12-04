@@ -13,7 +13,7 @@ import { llmAvailable, understand, explain } from './llm.js'
 //   allowLlm   async () => boolean, asked right before spending LLM calls (global budget)
 //   cache      store with get/set; results are keyed by the message AND the records read now,
 //              so a changed record never serves an old verdict
-// result.llm: 'used' | 'off' (no key or disabled) | 'limited' (budget used up) | 'error'.
+// result.llm: 'used' | 'off' (no key or disabled) | 'limited-day' (global daily budget used up) | 'error'.
 // result.orgRecords: the identified organization's records (for showing its official channels).
 export async function checkMessage(text, { org: orgName, useLlm = true, allowLlm = async () => true, cache = null, cacheSeconds = 600 } = {}) {
   const registry = await getRecords(REGISTRY, ['verified-orgs'])
@@ -32,7 +32,7 @@ export async function checkMessage(text, { org: orgName, useLlm = true, allowLlm
     if (hit) return { ...hit, cached: true }
   }
   if (!useLlm || !llmAvailable()) return { ...codeOnly, llm: 'off' }
-  if (!(await allowLlm())) return { ...codeOnly, llm: 'limited' }
+  if (!(await allowLlm())) return { ...codeOnly, llm: 'limited-day' }
 
   try {
     const understanding = await understand(text)

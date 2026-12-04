@@ -30,14 +30,14 @@ export async function handleCheck(request) {
   }
 
   try {
-    const withinLimits = await countCheck(store, clientIp(request))
+    const ipLimit = await countCheck(store, clientIp(request)) // null, 'minute' or 'day'
     const result = await checkMessage(message, {
-      useLlm: withinLimits,
+      useLlm: !ipLimit,
       allowLlm: () => takeLlmBudget(store),
       cache: store,
       cacheSeconds: LIMITS.cacheSeconds,
     })
-    if (!withinLimits && result.llm === 'off') result.llm = 'limited'
+    if (ipLimit && result.llm === 'off') result.llm = `limited-${ipLimit}`
     const resolver = result.org ? await client.getEnsResolver({ name: result.org }) : null
     return json(toView(result, resolver))
   } catch (e) {
@@ -48,24 +48,22 @@ export async function handleCheck(request) {
 
 // GET /api/health  what this deployment is using. Never shows secrets, only whether they are set.
 export async function handleHealth() {
-  let storeOk = true
-  try {
-    await store.get('health')
-  } catch {
-    storeOk = false
-  }
+  await store.get('health') // never throws: if Redis fails, the fallback answers and kind says so
   return json({
-    store: store.kind, // 'redis' online; 'memory' means the Upstash variables are missing
-    storeOk,
+    store: store.kind, // 'redis' online; 'memory' = Upstash variables missing; 'memory-fallback' = Redis not answering
+    storeOk: store.kind !== 'memory-fallback',
     llm: llmAvailable() ? 'configured' : 'missing',
     networks: { orgs: ORGS_NET.name, identity: IDENTITY_NET.name },
   })
 }
 
+// Discreet note when there is no AI explanation, by cause (result.llm).
+const UNAVAILABLE = "Short explanation: the full one isn't available right now, try again later. The verdict isn't affected: it comes from the official records."
 const NOTES = {
-  off: 'AI explanation not available. The verdict comes from the comparison with the official records.',
-  limited: 'AI explanation paused: usage limit reached. The verdict comes from the comparison with the official records.',
-  error: 'AI explanation unavailable right now. The verdict comes from the comparison with the official records.',
+  'limited-minute': "Short explanation for now. Try again in a minute for the full one. The verdict isn't affected: it comes from the official records.",
+  'limited-day': "Short explanation: full explanations are paused for today. The verdict isn't affected: it comes from the official records.",
+  off: UNAVAILABLE,
+  error: UNAVAILABLE,
 }
 
 // What the page shows. Everything except `explanation` is produced by code.
