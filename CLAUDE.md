@@ -23,7 +23,7 @@ Guidance for Claude Code in this repository. Read all of it before doing anythin
 2. **Per-record delegation.** With ENSv2 Enhanced Access Control, the organization can let a team — or its own AI agent — edit only specific records (e.g. phone numbers) and never the IBAN. The blockchain enforces it.
 3. **Public history.** Every change is public and timestamped. A record changed very recently (e.g. IBAN changed less than 48 hours ago) is treated with caution ("cooling-off"): even if the organization's key is stolen, Vero warns.
 4. **The Vero agent.** A person pastes or forwards a suspicious message. An LLM understands it (who claims to be the sender, what is being asked). Deterministic code compares every channel in the message with the on-chain records. The LLM explains the verdict in plain language, in the language of the message.
-5. **Agents verify agents.** Before an AI agent talks to or pays another agent or organization, it asks Vero (MCP tool) whether that endpoint or IBAN is official. Vero itself is discoverable through `vero.eth`.
+5. **Agents verify agents.** Before an AI agent talks to or pays another agent or organization, it asks Vero (MCP tool) whether that endpoint or IBAN is official. Vero itself is discoverable through its ENS name, `verocheck.eth` on mainnet.
 
 **Why ENS and not a central database?** Each organization publishes and controls its own records; nobody else, Vero included, can change them. Permissions are per record, history is public, and any app or agent can read the records — Vero is just one reader.
 
@@ -58,12 +58,12 @@ What ENS asks for (summary of the prize page): a functional project where ENSv2 
 
 **Qualification requirements — all must be met:**
 - It must be obvious how ENS improves the agent's identity or discoverability, not a cosmetic add-on.
-- The agents' names must be registered on Sepolia or Mainnet and resolve (bonus for Mainnet; ENSv2 is live on mainnet since Oct 27, 2026: we develop on Sepolia and do the final deploy on mainnet after brick 10).
+- The agents' names must be registered on Sepolia or Mainnet and resolve (bonus for Mainnet; ENSv2 is live on mainnet since Oct 27, 2026: Vero's agent name `verocheck.eth` goes on mainnet, the fictional organizations stay on Sepolia).
 - The demo must be functional, with **no hard-coded values**: everything is read live from ENS.
 - **A link to a working live demo is required — a video alone won't qualify.** The app must be deployed online.
 
 How Vero meets them:
-- `vero.eth` is the agent's identity: ENSIP-26 records say what it does and where to reach it (MCP endpoint, web page). Any agent can discover Vero by name.
+- `verocheck.eth` (mainnet) is the agent's identity: ENSIP-26 records say what it does and where to reach it (MCP endpoint, web page). Any agent can discover Vero by name.
 - Organizations publish their official agents' endpoints in their ENS names, and Vero lets other agents verify them (against agent impersonation: tool spoofing, fake agent cards).
 - Enhanced Access Control: the organization delegates to its own agent the right to edit only some records.
 - Optional: ENSIP-25 link to an ERC-8004 registry entry.
@@ -75,7 +75,7 @@ Links: [ENSIP-25](https://docs.ens.domains/ensip/25) · [ENSIP-26](https://docs.
 - JavaScript (ES modules) on Node.js 20+ (Giacomo has v26). No TypeScript, no build step, no frontend framework: plain HTML/CSS/JS for the page.
 - viem for everything on-chain. Other dependencies only when a brick needs them (LLM SDK, MCP SDK, Telegram…).
 - Tests with Node's built-in runner (`node --test`).
-- Chain: Sepolia for development; final deploy on mainnet after brick 10 (see Status).
+- Chains: the demo organizations and `verified-orgs` (on `vero.eth`) stay on Sepolia, because they are fictional; the server reads them there. Only Vero's agent name, `verocheck.eth`, goes on mainnet (12 months, ENSIP-26 records), so agents can find Vero. Two separate settings in `src/network.js`, default all Sepolia.
 - Secrets never in the repo: private keys in `wallets.json` (local, gitignored), API keys in `.env` (gitignored) or in the hosting's environment variables. The deployed server only reads from ENS and never needs a private key.
 - UI in English; the agent answers in the language of the message.
 - Giacomo is on Windows (PowerShell in VS Code). If `npm` is blocked by the execution policy, use `npm.cmd`.
@@ -116,7 +116,7 @@ On the organization's name (e.g. `demobank.eth`), one text record per channel, c
 | `com.twitter`, `org.telegram` | official handles |
 | `agent-context`, `agent-endpoint[mcp]` | the organization's official AI agent (ENSIP-26) |
 
-On `vero.eth`: `description` (already set), `agent-context`, `agent-endpoint[mcp]`, `agent-endpoint[web]`, `verified-orgs` (comma-separated ENS names).
+On Vero's agent name (`verocheck.eth` on mainnet; `vero.eth` while the identity network is Sepolia): `description`, `agent-context`, `agent-endpoint[mcp]`, `agent-endpoint[web]`. On `vero.eth` (Sepolia, next to the fictional organizations): `description` (already set), `verified-orgs` (comma-separated ENS names).
 
 Use standard keys where they exist (ENSIP-5 global keys, ENSIP-26 for agents). One key per channel matters because Enhanced Access Control permissions are per key.
 
@@ -144,7 +144,7 @@ Contract addresses (pinned in ens-cli; they match the docs — the ENSv2 repo he
 
 RPC: `https://ethereum-sepolia-rpc.publicnode.com` (override with `SEPOLIA_RPC`).
 
-**Network switch**: `src/network.js` is the one place with chain, RPC, explorer and ENSv2 addresses. `VERO_NETWORK=sepolia` (default) or `mainnet`; mainnet RPC `https://ethereum-rpc.publicnode.com` (override with `MAINNET_RPC`). Setup scripts refuse to run on mainnet (wallets.json is testnet only).
+**Networks**: `src/network.js` is the one place with chain, RPC, explorer, ENSv2 addresses and Vero's agent name per network. Two settings, each `sepolia` (default) or `mainnet`: `VERO_ORGS_NETWORK` (organizations and `verified-orgs`) and `VERO_IDENTITY_NETWORK` (Vero's agent name: `vero.eth` on Sepolia, `verocheck.eth` on mainnet). Mainnet RPC `https://ethereum-rpc.publicnode.com` (override with `MAINNET_RPC`). Setup scripts refuse to run on mainnet (wallets.json is testnet only).
 
 Mainnet ENSv2 (checked Dec 4, read-only): same in the [ENS docs deployments page](https://docs.ens.domains/learn/deployments/), [ens-cli `src/lib/contracts.ts`](https://github.com/ensdomains/ens-cli/blob/main/src/lib/contracts.ts) and [ensjs `chain.ts`](https://github.com/ensdomains/ensjs/pull/407); all have code on mainnet.
 
@@ -156,7 +156,7 @@ Mainnet ENSv2 (checked Dec 4, read-only): same in the [ENS docs deployments page
 | PermissionedResolver implementation | `0x565b0F456a04Ac9b48758190e90030623Cff57C5` |
 | Universal Resolver | `0xeEeEEEeE14D718C2B47D9923Deab1335E144EeEe` (same as viem's default) |
 
-Mainnet names (Dec 4): `vero.eth` and `demobank.eth` are taken by others; `demopost.eth`, `demoexchange.eth` and 5+ letter alternatives are free at ~8 USDC/year.
+Mainnet names (Dec 4): `vero.eth` and `demobank.eth` are taken by others. `verocheck.eth` is free: 8.000021 USDC for 365 days (`getRegisterPrice` base 8000021, premium 0).
 
 Our names:
 
@@ -178,11 +178,11 @@ How things work (all verified on Sepolia):
 - Done: bricks 1–6 (incl. 5b, 5c). Hosting chosen: Vercel + Upstash Redis. Local server listens on 127.0.0.1 (`HOST` to change).
 - Page rules: minimal black and white, the only colors are the verdicts'; Geist; one text size (16px) and one line height for everything except the "vero" wordmark and the bottom line "Demo on Sepolia testnet · … · GitHub" (13px, #525252); hierarchy only through weight (600/700) and color (#0A0A0A, #525252, verdict colors). Text from the server is inserted as text, never HTML.
 - LLM rules: see §2 (only adds alarms; explanation uses only facts from the message and the records; "doesn't use X's official channels", never "not from X").
-- Mainnet: ENSv2 is live on mainnet since Oct 27, 2026. Decision: develop on Sepolia, final deploy on mainnet after brick 10.
+- Mainnet: ENSv2 is live on mainnet since Oct 27, 2026. Decision (Dec 4): only Vero's agent name `verocheck.eth` goes on mainnet (registered for 12 months, ENSIP-26 records); organizations and `verified-orgs` stay on Sepolia.
 - Next, in order:
   1. Single text size: CSS updated, check it in the browser.
   2. Brick 7 (deploy).
-- Mainnet preparation done (§6). To decide before the mainnet deploy: names for Vero and Demo Bank (`vero.eth`, `demobank.eth` taken), and how to handle mainnet keys and real USDC.
+- Mainnet preparation done (§6). To decide before registering `verocheck.eth`: how to handle its mainnet key and the real USDC.
 
 ## 7. The plan — bricks in order
 
@@ -202,9 +202,9 @@ Each brick is small, runnable, part of the final product, and gets 1 or 2 commit
 5c. Reverse lookup of channels across all verified organizations; the explanation uses only facts from the message and the records.
 6. Web page: paste a message, see the verdict. Anti-abuse limits, all configurable in one place: rate limit per IP (5 per minute, 100 per day), global cap of 500 LLM calls per day, cache for identical messages, and fallback to the deterministic verdict when the LLM is unavailable or a limit is reached.
 7. Deploy online (the live demo link is required) on Vercel (Hobby), with Upstash Redis for counters and cache. Auto-deploy from GitHub on every push. Set `ANTHROPIC_API_KEY`, the Upstash variables and (optionally) the anti-abuse limits through Vercel's environment variables, and check they work online.
-8. Agent identity: MCP tool `verify_counterparty` on the server, plus ENSIP-26 records on `vero.eth` pointing to it. The organization's official agent endpoint is checked like any other channel.
+8. Agent identity: MCP tool `verify_counterparty` on the server, plus ENSIP-26 records on Vero's agent name pointing to it (`verocheck.eth` on mainnet). The organization's official agent endpoint is checked like any other channel.
 9. Enhanced Access Control: Demo Bank's agent wallet can update only some records (e.g. `phone`), not `iban`. Show it working and failing.
-10. History + cooling-off: show when each record changed; an IBAN changed less than 48 hours ago gives 🟡. Cooling-off applies only when an existing record changes value, never to its first write (the demo organizations were created on Dec 4, so their records must not trigger it). Add a script that simulates an attack by changing the IBAN.
+10. History + cooling-off: show when each record changed; an IBAN changed less than 48 hours ago gives 🟡. Cooling-off applies only when an existing record changes value, never to its first write (the demo organizations were created on Dec 4, so their records must not trigger it). Cooling-off also applies to `verified-orgs`: an organization added to the list less than 48 hours ago gives 🟡, but not the organizations present since the list's first write. Add a script that simulates an attack by changing the IBAN.
 
 **Sunday Dec 6 — finish and submit (deadline 18:00 Rome)**
 
@@ -219,7 +219,7 @@ Priorities: bricks 1–7 are the minimum to submit. 8–10 make us competitive f
 1. Fake SMS: "Demo Bank: suspicious login on your account. Call us now on 020 7946 0999 and read us the one-time code we sent you." → 🔴 the number isn't official, and Demo Bank never asks for an OTP.
 2. Real message from an official channel → 🟢.
 3. Attack: Demo Bank's IBAN was changed 10 minutes ago → 🟡 cooling-off.
-4. Agent to agent: a payment agent finds Vero through `vero.eth` and asks whether "Demo Bank's agent" endpoint or IBAN is official → it refuses the fake one.
+4. Agent to agent: a payment agent finds Vero through `verocheck.eth` and asks whether "Demo Bank's agent" endpoint or IBAN is official → it refuses the fake one.
 5. Enhanced Access Control: the bank's agent can edit phone numbers, but its IBAN change is rejected on-chain.
 
 ## 9. Safety rules

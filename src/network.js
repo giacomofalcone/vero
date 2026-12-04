@@ -1,5 +1,7 @@
-// The one place that says which Ethereum network Vero uses, with its ENSv2 contracts.
-// Choose with VERO_NETWORK=sepolia (default) or VERO_NETWORK=mainnet.
+// The one place that says which Ethereum networks Vero uses, with their ENSv2 contracts.
+// Two separate choices, both "sepolia" (default) or "mainnet":
+//   VERO_ORGS_NETWORK      the demo organizations and the verified-orgs list (fictional: Sepolia)
+//   VERO_IDENTITY_NETWORK  Vero's own agent name, where other agents find it (agentName below)
 // Reading goes through the Universal Resolver that viem has for each chain
 // (0xeEeEEEeE14D718C2B47D9923Deab1335E144EeEe on both, as in the ENS docs).
 import { sepolia, mainnet } from 'viem/chains'
@@ -9,6 +11,7 @@ const NETWORKS = {
   sepolia: {
     label: 'Sepolia',
     testnet: true,
+    agentName: 'vero.eth',
     chain: sepolia,
     rpc: process.env.SEPOLIA_RPC || 'https://ethereum-sepolia-rpc.publicnode.com',
     explorer: 'https://sepolia.etherscan.io',
@@ -24,6 +27,7 @@ const NETWORKS = {
   mainnet: {
     label: 'Ethereum',
     testnet: false,
+    agentName: 'verocheck.eth',
     chain: mainnet,
     rpc: process.env.MAINNET_RPC || 'https://ethereum-rpc.publicnode.com',
     explorer: 'https://etherscan.io',
@@ -36,7 +40,11 @@ const NETWORKS = {
   },
 }
 
-const name = process.env.VERO_NETWORK || 'sepolia'
-if (!NETWORKS[name]) throw new Error(`Unknown VERO_NETWORK "${name}" (use: ${Object.keys(NETWORKS).join(', ')})`)
+function pick(variable) {
+  const name = process.env[variable] || 'sepolia'
+  if (!NETWORKS[name]) throw new Error(`Unknown ${variable} "${name}" (use: ${Object.keys(NETWORKS).join(', ')})`)
+  return { name, ...NETWORKS[name] }
+}
 
-export const NET = { name, ...NETWORKS[name] }
+export const ORGS_NET = pick('VERO_ORGS_NETWORK')
+export const IDENTITY_NET = pick('VERO_IDENTITY_NETWORK')

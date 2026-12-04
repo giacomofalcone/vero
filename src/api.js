@@ -1,7 +1,7 @@
 // Web API, written as standard Request -> Response handlers so the same code runs
 // on Vercel (api/*.js) and in the local server (server.js).
 import { client } from './ens.js'
-import { NET } from './network.js'
+import { ORGS_NET } from './network.js'
 import { checkMessage } from './check.js'
 import { list, askText, displayPhone } from './verify.js'
 import { LIMITS, countCheck, takeLlmBudget } from './limits.js'
@@ -62,7 +62,7 @@ export function toView(result, resolverAddress = null) {
     text: result.explanation || summary(result),
     reasons: result.reasons,
     officialChannels: records ? officialChannels(records) : [],
-    resolverUrl: resolverAddress ? `${NET.explorer}/address/${resolverAddress}` : null,
+    resolverUrl: resolverAddress ? `${ORGS_NET.explorer}/address/${resolverAddress}` : null,
     note: NOTES[result.llm] || null,
   }
 }

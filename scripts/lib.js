@@ -9,10 +9,10 @@ import {
 import { privateKeyToAccount, generatePrivateKey } from 'viem/accounts'
 import { normalize, packetToBytes } from 'viem/ens'
 import { client } from '../src/ens.js'
-import { NET } from '../src/network.js'
+import { ORGS_NET as NET } from '../src/network.js'
 
 // The keys in wallets.json are for testnet only (CLAUDE.md §9): never send from them on mainnet.
-if (!NET.testnet) throw new Error(`Setup scripts run on testnet only, not on ${NET.label} (unset VERO_NETWORK).`)
+if (!NET.testnet) throw new Error(`Setup scripts run on testnet only, not on ${NET.label} (unset VERO_ORGS_NETWORK).`)
 
 const ADDR = NET.contracts
 const WALLETS_FILE = 'wallets.json'
