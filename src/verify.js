@@ -19,6 +19,10 @@ const NEVER_ASKS_TEXT = {
   otp: 'one-time codes',
   'remote-access': 'remote access to your device',
   crypto: 'crypto payments',
+  'seed-phrase': 'your seed phrase (recovery words)',
+  'private-key': 'your private key',
+  'card-details': 'your card details',
+  payment: 'payments through a message or link',
 }
 
 // Same domain or a subdomain of it: login.demobank.example ✓, demobank-secure.example ✗.

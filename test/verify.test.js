@@ -16,11 +16,48 @@ const DEMOBANK = {
   },
 }
 
-function check(text, verified = ['demobank.eth']) {
+const DEMOPOST = {
+  name: 'demopost.eth',
+  records: {
+    display: 'Demo Post',
+    domains: 'demopost.example',
+    phone: '+441134960123',
+    sms: 'DemoPost',
+    'never-asks': 'card-details, payment, password, otp',
+  },
+}
+const DEMOEXCHANGE = {
+  name: 'demoexchange.eth',
+  records: {
+    display: 'Demo Exchange',
+    domains: 'demoexchange.example',
+    phone: '+441614960123',
+    sms: 'DemoExch',
+    'never-asks': 'seed-phrase, private-key, password, otp, remote-access',
+  },
+}
+const ALL = ['demobank.eth', 'demopost.eth', 'demoexchange.eth']
+
+function check(text, verified = ['demobank.eth'], orgs = [DEMOBANK]) {
   const { asks, ...channels } = extract(text)
-  const org = findOrg(text, channels, [DEMOBANK])
+  const org = findOrg(text, channels, orgs)
   return verify({ channels, asks, org, verified })
 }
+
+test('courier scam: redelivery fee by link', () => {
+  const r = check('Demo Post: your parcel is on hold. Pay the £1.99 redelivery fee at demopost-delivery.example', ALL, [DEMOBANK, DEMOPOST, DEMOEXCHANGE])
+  assert.equal(r.org, 'demopost.eth')
+  assert.equal(r.verdict, 'not-official')
+  assert.deepEqual(r.forbidden, ['payment'])
+})
+
+test('exchange scam: seed phrase on the official site is still red', () => {
+  const r = check('From: DemoExch\nVerify your wallet at https://demoexchange.example by entering your seed phrase.', ALL, [DEMOBANK, DEMOPOST, DEMOEXCHANGE])
+  assert.equal(r.org, 'demoexchange.eth')
+  assert.ok(r.checks.every((c) => c.ok))
+  assert.equal(r.verdict, 'not-official')
+  assert.match(r.reminder, /your seed phrase \(recovery words\), your private key/)
+})
 
 test('demo story: fake SMS with an unofficial number asking for the OTP', () => {
   const r = check('Demo Bank: suspicious login on your account. Call us now on 020 7946 0999 and read us the one-time code we sent you.')

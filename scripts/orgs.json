@@ -1,0 +1,46 @@
+{
+  "registry": {
+    "name": "vero.eth",
+    "wallet": "vero",
+    "records": {
+      "description": "Vero checks whether a message, link, phone number, IBAN or AI agent really belongs to the organization it claims to be, using the official channels that organization publishes in ENS. Demo on Sepolia testnet."
+    }
+  },
+  "orgs": [
+    {
+      "label": "demobank",
+      "records": {
+        "display": "Demo Bank",
+        "description": "Fictional bank for the Vero demo (Sepolia testnet). Not a real organization.",
+        "domains": "demobank.example",
+        "phone": "+442079460123",
+        "sms": "DemoBank",
+        "iban": "GB62DEMO00000012345678",
+        "never-asks": "password, pin, otp, remote-access, crypto"
+      }
+    },
+    {
+      "label": "demopost",
+      "records": {
+        "display": "Demo Post",
+        "description": "Fictional courier for the Vero demo (Sepolia testnet). Not a real organization.",
+        "domains": "demopost.example",
+        "phone": "+441134960123",
+        "sms": "DemoPost",
+        "never-asks": "card-details, payment, password, otp"
+      }
+    },
+    {
+      "label": "demoexchange",
+      "records": {
+        "display": "Demo Exchange",
+        "description": "Fictional crypto exchange for the Vero demo (Sepolia testnet). Not a real organization.",
+        "domains": "demoexchange.example",
+        "phone": "+441614960123",
+        "sms": "DemoExch",
+        "deposit-address": "{owner}",
+        "never-asks": "seed-phrase, private-key, password, otp, remote-access"
+      }
+    }
+  ]
+}

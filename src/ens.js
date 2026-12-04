@@ -15,6 +15,7 @@ export const KEYS = [
   'phone',
   'sms',
   'iban',
+  'deposit-address',
   'never-asks',
   'com.twitter',
   'org.telegram',

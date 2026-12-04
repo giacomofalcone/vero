@@ -1,5 +1,6 @@
 // Shared helpers for setup scripts that send transactions on Sepolia (ENSv2).
 // Run locally only: they read private keys from wallets.json (gitignored).
+// get* helpers only read; the others send transactions.
 import fs from 'node:fs'
 import {
   createWalletClient, http, parseAbi, encodeFunctionData, encodeAbiParameters, keccak256,
@@ -21,6 +22,14 @@ const WALLETS_FILE = 'wallets.json'
 const EXPLORER = 'https://sepolia.etherscan.io'
 const ALL_ROLES = BigInt('0x' + '1'.repeat(64))
 const ONE_YEAR = 31536000n
+
+// Generous gas limits per action, used only to check balances before starting.
+export const GAS = {
+  transfer: 21_000n,
+  deployResolver: 500_000n,
+  register: 600_000n, // commit + mint + approve + register
+  setText: 150_000n,
+}
 
 const registrarAbi = parseAbi([
   'function MIN_COMMITMENT_AGE() view returns (uint64)',
@@ -79,19 +88,14 @@ export async function send(wallet, params, label) {
   return receipt
 }
 
-// Top up `to` with `amount` ETH from `from` if it has less than `min`.
-export async function fund(from, to, min, amount) {
-  const balance = await client.getBalance({ address: to })
-  if (balance >= min) return console.log(`  ✓ ${to} has ${formatEther(balance)} ETH`)
+export async function fund(from, to, amount) {
   const hash = await from.sendTransaction({ to, value: amount })
   await client.waitForTransactionReceipt({ hash })
   console.log(`  ✅ sent ${formatEther(amount)} ETH to ${to}  ${EXPLORER}/tx/${hash}`)
 }
 
 // The owner's own PermissionedResolver, at a predictable CREATE2 address (same scheme as ens-cli).
-// Deployed only if it doesn't exist yet. Returns its address.
-export async function ensureResolver(wallet, index = 0n) {
-  const owner = wallet.account.address
+export async function getResolver(owner, index = 0n) {
   const salt = BigInt(keccak256(encodeAbiParameters(
     [{ type: 'bytes32' }, { type: 'address' }, { type: 'uint256' }],
     [keccak256(stringToBytes('OwnedResolver')), owner, index],
@@ -99,32 +103,30 @@ export async function ensureResolver(wallet, index = 0n) {
   const proxyLogic = await client.readContract({ address: ADDR.factory, abi: factoryAbi, functionName: 'proxyLogic' })
   const outerSalt = keccak256(encodeAbiParameters([{ type: 'address' }, { type: 'uint256' }], [owner, salt]))
   const bytecode = concat(['0x3d604d80600a3d3981f3363d3d373d3d3d363d73', proxyLogic, '0x5af43d82803e903d91602b57fd5bf3', outerSalt])
-  const resolver = getContractAddress({ bytecode, from: ADDR.factory, opcode: 'CREATE2', salt: outerSalt })
+  const address = getContractAddress({ bytecode, from: ADDR.factory, opcode: 'CREATE2', salt: outerSalt })
+  const code = await client.getCode({ address })
+  return { address, salt, deployed: Boolean(code && code !== '0x') }
+}
 
-  const code = await client.getCode({ address: resolver })
-  if (code && code !== '0x') {
-    console.log(`  ✓ resolver already deployed: ${resolver}`)
-  } else {
-    const init = encodeFunctionData({ abi: resolverAbi, functionName: 'initialize', args: [[{ account: owner, roleBitmap: ALL_ROLES }], []] })
-    await send(wallet, { address: ADDR.factory, abi: factoryAbi, functionName: 'deployProxy', args: [ADDR.resolverImpl, salt, init] }, `resolver deployed: ${resolver}`)
-  }
-  return resolver
+export async function deployResolver(wallet, resolver) {
+  const owner = wallet.account.address
+  const init = encodeFunctionData({ abi: resolverAbi, functionName: 'initialize', args: [[{ account: owner, roleBitmap: ALL_ROLES }], []] })
+  await send(wallet, { address: ADDR.factory, abi: factoryAbi, functionName: 'deployProxy', args: [ADDR.resolverImpl, resolver.salt, init] }, `resolver deployed: ${resolver.address}`)
+}
+
+// 'free', 'ours' (already registered with our resolver) or 'taken' (someone else has it).
+export async function getNameStatus(label, resolverAddress) {
+  const available = await client.readContract({ address: ADDR.registrar, abi: registrarAbi, functionName: 'isAvailable', args: [label] })
+  if (available) return 'free'
+  const current = await client.getEnsResolver({ name: `${label}.eth` })
+  return current.toLowerCase() === resolverAddress.toLowerCase() ? 'ours' : 'taken'
 }
 
 // Register <label>.eth for one year (commit, wait, register), paid in free MockUSDC.
-// Skips if the name already points to our resolver; fails if someone else has it.
-export async function registerName(wallet, label, resolver) {
-  const name = `${label}.eth`
+export async function registerName(wallet, label, resolverAddress) {
   const owner = wallet.account.address
-  const available = await client.readContract({ address: ADDR.registrar, abi: registrarAbi, functionName: 'isAvailable', args: [label] })
-  if (!available) {
-    const current = await client.getEnsResolver({ name })
-    if (current.toLowerCase() === resolver.toLowerCase()) return console.log(`  ✓ ${name} already registered`)
-    throw new Error(`${name} is already taken by someone else`)
-  }
-
   const secret = toHex(crypto.getRandomValues(new Uint8Array(32)))
-  const commitArgs = [label, owner, secret, zeroAddress, resolver, ONE_YEAR, zeroHash]
+  const commitArgs = [label, owner, secret, zeroAddress, resolverAddress, ONE_YEAR, zeroHash]
   const commitment = await client.readContract({ address: ADDR.registrar, abi: registrarAbi, functionName: 'makeCommitment', args: commitArgs })
   await send(wallet, { address: ADDR.registrar, abi: registrarAbi, functionName: 'commit', args: [commitment] }, 'commit')
 
@@ -141,20 +143,24 @@ export async function registerName(wallet, label, resolver) {
 
   await send(wallet, {
     address: ADDR.registrar, abi: registrarAbi, functionName: 'register',
-    args: [label, owner, secret, zeroAddress, resolver, ONE_YEAR, ADDR.mockUsdc, zeroHash],
-  }, `${name} registered`)
+    args: [label, owner, secret, zeroAddress, resolverAddress, ONE_YEAR, ADDR.mockUsdc, zeroHash],
+  }, `${label}.eth registered`)
 }
 
-// Write text records, skipping those that already have the same value
-// (so re-running a script doesn't add fake changes to the public history).
-export async function setRecords(wallet, resolver, name, records) {
-  const dns = dnsEncode(name)
+// The records whose on-chain value differs from the wanted one. Unchanged records are never
+// rewritten, so re-running a script doesn't add fake changes to the public history.
+export async function getChangedRecords(name, records) {
+  const changed = {}
   for (const [key, value] of Object.entries(records)) {
     const current = await client.getEnsText({ name: normalize(name), key })
-    if (current === value) {
-      console.log(`  ✓ ${key} unchanged`)
-      continue
-    }
-    await send(wallet, { address: resolver, abi: resolverAbi, functionName: 'setText', args: [dns, key, value] }, `${key} = ${value}`)
+    if (current !== value) changed[key] = value
+  }
+  return changed
+}
+
+export async function writeRecords(wallet, resolverAddress, name, records) {
+  const dns = dnsEncode(name)
+  for (const [key, value] of Object.entries(records)) {
+    await send(wallet, { address: resolverAddress, abi: resolverAbi, functionName: 'setText', args: [dns, key, value] }, `${name} ${key} = ${value}`)
   }
 }

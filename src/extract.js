@@ -17,6 +17,10 @@ const ASKS = {
   otp: /\botp\b|\bone[- ]time (?:pass)?code\b|\b(?:verification|security|sms|confirmation) code\b|\bcodice (?:otp|di verifica|di sicurezza)\b/i,
   'remote-access': /\bremote (?:access|control|desktop)\b|\banydesk\b|\bteamviewer\b|\bscreen[- ]?shar/i,
   crypto: /\bcrypto|\bbitcoin\b|\bbtc\b|\busdt\b|\bethereum\b/i,
+  'seed-phrase': /\bseed[- ]?phrase\b|\brecovery (?:phrase|words)\b|\bsecret (?:recovery )?phrase\b|\bmnemonic\b|\b(?:12|24)[- ]words?\b|\bfrase (?:di recupero|seed)\b/i,
+  'private-key': /\bprivate keys?\b|\bchiave privata\b/i,
+  'card-details': /\bcard (?:number|details)\b|\bcvv\b|\bcvc\b|\bexpiry date\b|\b(?:dati|numero) della carta\b/i,
+  payment: /\bpay\b|\bfees?\b|\bcustoms (?:charge|duty|duties)\b|\bpaga(?:re)?\b/i,
 }
 // Sentences like "we will never ask for your PIN" are not requests.
 const NEGATION = /\b(?:never|not|don't|won't|mai|non)\b/i

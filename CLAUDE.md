@@ -35,7 +35,7 @@ Guidance for Claude Code in this repository. Read all of it before doing anythin
 
 **Who is the real Demo Bank?** Vero keeps the list of verified organizations on-chain, in a text record of `vero.eth` (`verified-orgs`). In production an organization's ENS name would be its own web domain (ENS supports DNS names), which people already know.
 
-All organizations in the demo are fictional (e.g. "Demo Bank", `demobank.eth`). Never publish records claiming to be a real organization: that would itself be impersonation.
+All organizations in the demo are fictional: Demo Bank (`demobank.eth`, bank), Demo Post (`demopost.eth`, courier), Demo Exchange (`demoexchange.eth`, crypto exchange). They use `.example` domains and UK phone numbers reserved for fiction (020 7946 0xxx, 0113 496 0xxx, 0161 496 0xxx, 07700 900xxx). Never publish records claiming to be a real organization: that would itself be impersonation.
 
 ## 3. The hackathon
 
@@ -87,7 +87,8 @@ src/verify.js    deterministic comparison → verdict
 src/llm.js       LLM: understand the message, explain the verdict
 src/check.js     check a message end to end (ENS + extract + verify + LLM); used by CLI and server
 cli.js           terminal entry point
-scripts/         setup scripts that send transactions (run locally)
+scripts/         setup scripts that send transactions (run locally); demo organizations in scripts/orgs.json,
+                 created by scripts/setup-orgs.js (plans and checks balances first; --dry-run sends nothing)
 server.js        web API + page + MCP endpoint
 public/          web page
 test/            tests
@@ -104,7 +105,8 @@ On the organization's name (e.g. `demobank.eth`), one text record per channel, c
 | `phone` | +442079460123 (UK range reserved for fiction) |
 | `sms` | DemoBank |
 | `iban` | GB62DEMO00000012345678 |
-| `never-asks` | password, pin, otp, remote-access, crypto |
+| `deposit-address` | official crypto deposit address (Demo Exchange: its own wallet address) |
+| `never-asks` | password, pin, otp, remote-access, crypto (also: seed-phrase, private-key, card-details, payment) |
 | `com.twitter`, `org.telegram` | official handles |
 | `agent-context`, `agent-endpoint[mcp]` | the organization's official AI agent (ENSIP-26) |
 
@@ -157,7 +159,7 @@ Each brick is small, runnable, part of the final product, and gets 1 or 2 commit
 **Friday Dec 4 — the core, in the terminal (MVP without AI)**
 0. Add this `CLAUDE.md`; add Claude Code to `AI_USAGE.md`.
 1. `package.json` + `src/ens.js` + `cli.js`: `node cli.js vero.eth` prints its records.
-2. Create Demo Bank: a script registers `demobank.eth` with its own wallet and resolver and writes its official channels; add `verified-orgs` to `vero.eth`. Check with `node cli.js demobank.eth`.
+2. Create the demo organizations: `scripts/setup-orgs.js` reads `scripts/orgs.json`, gives each organization its own wallet, resolver and name, writes its official channels, and lists them all in `verified-orgs` on `vero.eth`. Check with `node cli.js demobank.eth`.
 3. `src/extract.js`: find the channels in a message, with tests.
 4. `src/verify.js`: compare with the records → 🟢 / 🔴 / 🟡 with reasons, with tests on real and fake messages. `node cli.js "message text"` prints the verdict.
 

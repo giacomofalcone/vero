@@ -10,7 +10,7 @@ const MAX_EXPLANATION_CHARS = 700
 const MAX_CHANNELS = 10
 const MAX_RED_FLAGS = 3
 
-export const ASK_TYPES = ['password', 'pin', 'otp', 'card-details', 'remote-access', 'crypto', 'payment', 'click-link', 'call-back', 'personal-data']
+export const ASK_TYPES = ['password', 'pin', 'otp', 'card-details', 'remote-access', 'crypto', 'seed-phrase', 'private-key', 'payment', 'click-link', 'call-back', 'personal-data']
 const CHANNEL_TYPES = ['phone', 'domain', 'email', 'iban']
 
 let client = null

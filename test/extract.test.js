@@ -88,6 +88,14 @@ test('what the message asks for', () => {
   assert.deepEqual(extract('Confirm your PIN and password here.').asks, ['password', 'pin'])
 })
 
+test('crypto, card and payment requests', () => {
+  assert.deepEqual(extract('Enter your 12-word recovery phrase to unlock withdrawals.').asks, ['seed-phrase'])
+  assert.deepEqual(extract('Send us your private key to verify the wallet.').asks, ['private-key'])
+  assert.deepEqual(extract('Pay the £1.99 redelivery fee and enter your card number.').asks, ['card-details', 'payment'])
+  assert.deepEqual(extract('Your payment was received, thank you.').asks, [])
+  assert.deepEqual(extract('Demo Exchange will never ask for your seed phrase.').asks, [])
+})
+
 test('"we will never ask" is not a request', () => {
   assert.deepEqual(extract('Your statement is ready. We will never ask for your PIN or password.').asks, [])
 })
