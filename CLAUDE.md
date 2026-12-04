@@ -58,7 +58,7 @@ What ENS asks for (summary of the prize page): a functional project where ENSv2 
 
 **Qualification requirements — all must be met:**
 - It must be obvious how ENS improves the agent's identity or discoverability, not a cosmetic add-on.
-- The agents' names must be registered on Sepolia or Mainnet and resolve (bonus for Mainnet; we use Sepolia, where ENSv2 is live).
+- The agents' names must be registered on Sepolia or Mainnet and resolve (bonus for Mainnet; ENSv2 is live on mainnet since Oct 27, 2026: we develop on Sepolia and do the final deploy on mainnet after brick 10).
 - The demo must be functional, with **no hard-coded values**: everything is read live from ENS.
 - **A link to a working live demo is required — a video alone won't qualify.** The app must be deployed online.
 
@@ -75,7 +75,7 @@ Links: [ENSIP-25](https://docs.ens.domains/ensip/25) · [ENSIP-26](https://docs.
 - JavaScript (ES modules) on Node.js 20+ (Giacomo has v26). No TypeScript, no build step, no frontend framework: plain HTML/CSS/JS for the page.
 - viem for everything on-chain. Other dependencies only when a brick needs them (LLM SDK, MCP SDK, Telegram…).
 - Tests with Node's built-in runner (`node --test`).
-- Chain: Sepolia only.
+- Chain: Sepolia for development; final deploy on mainnet after brick 10 (see Status).
 - Secrets never in the repo: private keys in `wallets.json` (local, gitignored), API keys in `.env` (gitignored) or in the hosting's environment variables. The deployed server only reads from ENS and never needs a private key.
 - UI in English; the agent answers in the language of the message.
 - Giacomo is on Windows (PowerShell in VS Code). If `npm` is blocked by the execution policy, use `npm.cmd`.
@@ -158,6 +158,17 @@ How things work (all verified on Sepolia):
 - **Per-key delegation (EAC)**: `grantSetterRoles(encodeFunctionData(setText, ['0x', key, '']), account)` lets that account set only that key; other keys revert with `EACUnauthorizedAccountRoles`. The grant applies to every name served by that resolver instance, so each organization needs its own resolver (its own owner, or another salt index).
 - **History**: the resolver emits `TextUpdated` events; block timestamps say when each record changed. Query logs starting from the resolver's deployment block (public RPCs limit log ranges).
 - ens-cli (experimental) can manage subregistries and subnames; we don't need subnames for now.
+
+## Status (Dec 4)
+
+- Done: bricks 1–6 (incl. 5b, 5c). Hosting chosen: Vercel + Upstash Redis. Local server listens on 127.0.0.1 (`HOST` to change).
+- Page rules: minimal black and white, the only colors are the verdicts'; Geist; one text size (16px) and one line height for everything except the "vero" wordmark and the bottom line "Demo on Sepolia testnet · … · GitHub" (13px, #525252); hierarchy only through weight (600/700) and color (#0A0A0A, #525252, verdict colors). Text from the server is inserted as text, never HTML.
+- LLM rules: see §2 (only adds alarms; explanation uses only facts from the message and the records; "doesn't use X's official channels", never "not from X").
+- Mainnet: ENSv2 is live on mainnet since Oct 27, 2026. Decision: develop on Sepolia, final deploy on mainnet after brick 10.
+- Next, in order:
+  1. Single text size: CSS updated, check it in the browser.
+  2. Mainnet preparation, no transactions: network configurable in one place; mainnet ENSv2 addresses from official sources; read-only check of availability and price of vero.eth, demobank.eth, demopost.eth, demoexchange.eth, and alternatives for Vero.
+  3. Brick 7 (deploy).
 
 ## 7. The plan — bricks in order
 

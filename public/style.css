@@ -1,4 +1,7 @@
-/* Minimal, calm, black and white. The only colors are the verdicts'. */
+/* Minimal, calm, black and white. The only colors are the verdicts'.
+   One text size (16px) and one line height everywhere; exceptions: the "vero" wordmark and
+   the fine print line at the bottom (13px).
+   Hierarchy comes from weight (600/700) and color only. */
 :root {
   --bg: #FAFAFA;
   --surface: #FFFFFF;
@@ -20,6 +23,12 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* Headings, form controls and lists use the same size and line height as the body. */
+h2, h3, p, ul, dl, textarea, button, summary {
+  font-size: inherit;
+  line-height: inherit;
+}
+
 .wrap {
   max-width: 600px;
   margin: 0 auto;
@@ -38,7 +47,7 @@ a { color: inherit; text-underline-offset: 2px; }
   white-space: nowrap;
 }
 
-/* Brand */
+/* Brand: the only text with its own size. */
 .brand { text-align: center; margin-bottom: 28px; }
 .brand h1 {
   margin: 0;
@@ -53,7 +62,7 @@ a { color: inherit; text-underline-offset: 2px; }
 body.has-result .wrap { padding-top: 28px; }
 body.has-result .brand { margin-bottom: 20px; }
 body.has-result .brand h1 { font-size: 28px; }
-body.has-result .tagline { font-size: 14px; margin-top: 8px; }
+body.has-result .tagline { margin-top: 8px; }
 
 /* Form */
 textarea {
@@ -61,7 +70,7 @@ textarea {
   width: 100%;
   min-height: 168px;
   padding: 14px 16px;
-  font: inherit;
+  font-family: inherit;
   color: inherit;
   background: var(--surface);
   border: 1px solid var(--border-strong);
@@ -76,7 +85,7 @@ button.primary {
   width: 100%;
   margin-top: 12px;
   padding: 14px 16px;
-  font: inherit;
+  font-family: inherit;
   font-weight: 600;
   color: #FFFFFF;
   background: var(--text);
@@ -87,7 +96,7 @@ button.primary {
 button.primary:disabled { background: var(--muted); cursor: progress; }
 button.primary:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 
-.error { margin: 12px 0 0; font-size: 14px; color: #B42318; }
+.error { margin: 12px 0 0; color: #B42318; }
 
 /* Result card */
 .card {
@@ -105,47 +114,46 @@ button.primary:focus-visible { outline: 2px solid var(--text); outline-offset: 2
   padding: 16px 20px;
   border-bottom: 1px solid;
 }
-.band svg { flex: none; width: 28px; height: 28px; }
-.band h2 { margin: 0; font-size: 20px; font-weight: 600; line-height: 1.35; }
+.band svg { flex: none; width: 24px; height: 24px; }
+.band h2 { margin: 0; font-weight: 700; }
 .band h2:focus { outline: none; }
-.band .who { margin: 2px 0 0; font-size: 14px; }
+.band .who { margin: 0; }
 
 .red .band    { color: #B42318; background: #FEF3F2; border-color: #FECDCA; }
 .green .band  { color: #067647; background: #ECFDF3; border-color: #ABEFC6; }
 .yellow .band { color: #B54708; background: #FFFAEB; border-color: #FEDF89; }
 
 .card-body { padding: 20px; }
-.text { margin: 0; font-size: 17px; }
-.note { margin: 12px 0 0; font-size: 13px; color: var(--muted); }
+.text { margin: 0; }
+.note { margin: 12px 0 0; color: var(--muted); }
 
 .why, .official {
   margin-top: 16px;
   padding-top: 14px;
   border-top: 1px solid var(--border);
 }
-summary { cursor: pointer; font-weight: 500; }
+summary { cursor: pointer; font-weight: 600; }
 summary:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; border-radius: 4px; }
-.why ul { margin: 8px 0 0; padding-left: 20px; font-size: 14px; color: var(--muted); }
+.why ul { margin: 8px 0 0; padding-left: 20px; color: var(--muted); }
 .why li + li { margin-top: 4px; }
 
-.official h3 { margin: 0 0 10px; font-size: 14px; font-weight: 600; }
+.official h3 { margin: 0 0 10px; font-weight: 600; }
 .channels {
   display: grid;
   grid-template-columns: max-content 1fr;
   gap: 6px 16px;
   margin: 0;
-  font-size: 14px;
 }
 .channels dt { color: var(--muted); }
 .channels dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
-.source { margin: 12px 0 0; font-size: 13px; color: var(--muted); }
+.source { margin: 12px 0 0; color: var(--muted); }
 
 /* Footer */
-footer { margin-top: 40px; font-size: 14px; color: var(--muted); }
+footer { margin-top: 40px; color: var(--muted); }
 footer details { padding: 12px 0; border-top: 1px solid var(--border); }
 footer summary { color: var(--text); }
 footer details p { margin: 8px 0 0; }
-.fineprint { margin: 20px 0 0; font-size: 12px; text-align: center; }
+.fineprint { margin: 20px 0 0; font-size: 13px; color: var(--muted); text-align: center; } /* second exception to 16px */
 
 @media (min-width: 640px) {
   .wrap { padding-top: 96px; }
