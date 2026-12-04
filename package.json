@@ -1,0 +1,16 @@
+{
+  "name": "vero",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Check if a message really comes from who it claims to be, using official channels published in ENS.",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "viem": "^2.58.10"
+  }
+}
