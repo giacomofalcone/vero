@@ -97,7 +97,7 @@ On the organization's name (e.g. `demobank.eth`), one text record per channel, c
 | Key | Example |
 |---|---|
 | `display` | Demo Bank |
-| `domains` | demobank.com, demobank.co.uk (official web **and** email domains; subdomains allowed) |
+| `domains` | demobank.example (official web **and** email domains; subdomains allowed; `.example` is reserved, so it can't belong to a real company) |
 | `phone` | +442079460123 (UK range reserved for fiction) |
 | `sms` | DemoBank |
 | `iban` | GB62DEMO00000012345678 |
@@ -114,7 +114,7 @@ Use standard keys where they exist (ENSIP-5 global keys, ENSIP-26 for agents). O
 - 🔴 **Not official**: any channel in the message (domain, phone, IBAN, SMS sender, agent endpoint) is not in the organization's records, or the message asks for something in `never-asks`.
 - 🟡 **Caution**: the organization is not in `verified-orgs`; or no checkable channel was found; or a matching record changed less than 48 hours ago (cooling-off, from `TextUpdated` events).
 - 🟢 **Official**: at least one channel found, all of them match, nothing forbidden is asked, records are stable.
-- Domains are compared on the registrable domain: `login.demobank.com` ✅, `demobank-security.com` ❌, `demobank.com.evil.com` ❌. Phones are normalized; IBANs have spaces removed and are uppercased.
+- Domains are compared on the registrable domain: `login.demobank.example` ✅, `demobank-secure.example` ❌, `dernobank.example` ❌ (typosquatting: "rn" looks like "m"). Phones are normalized; IBANs have spaces removed and are uppercased.
 
 ## 6. ENSv2 on Sepolia — what we already know works
 
