@@ -1,0 +1,119 @@
+// The page: send the message to /api/check and show the result card.
+// Text from the server is always inserted as text (never as HTML).
+
+const TITLES = { 'not-official': 'Not official', official: 'Official channels', caution: "Can't verify" }
+const TONES = { 'not-official': 'red', official: 'green', caution: 'yellow' }
+const ICON_PATHS = {
+  red: '<circle cx="12" cy="12" r="10"/><path d="M15 9l-6 6M9 9l6 6"/>',
+  green: '<circle cx="12" cy="12" r="10"/><path d="M8 12.5l2.5 2.5L16 9.5"/>',
+  yellow: '<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/>',
+}
+
+const form = document.getElementById('check-form')
+const textarea = document.getElementById('message')
+const button = document.getElementById('submit')
+const errorBox = document.getElementById('error')
+const result = document.getElementById('result')
+
+// Tiny DOM helper: el('p', { class: 'x' }, 'text', childNode, ...)
+function el(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag)
+  for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value)
+  for (const child of children) if (child != null) node.append(child)
+  return node
+}
+
+function icon(tone) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  for (const [k, v] of Object.entries({ viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' })) {
+    svg.setAttribute(k, v)
+  }
+  svg.innerHTML = ICON_PATHS[tone] // constant markup, not from the server
+  return svg
+}
+
+function setBusy(busy) {
+  button.disabled = busy
+  button.textContent = busy ? 'Checking official records...' : 'Check message'
+  form.setAttribute('aria-busy', String(busy))
+}
+
+function showError(message) {
+  errorBox.textContent = message
+  errorBox.hidden = false
+}
+
+function render(data) {
+  const tone = TONES[data.verdict]
+  const title = el('h2', { tabindex: '-1' }, TITLES[data.verdict])
+  const who = data.org
+    ? el('p', { class: 'who' }, `${data.via === 'channel' ? 'Identified as' : 'Claims to be'} ${data.orgDisplay} (${data.org})`)
+    : null
+
+  const body = el('div', { class: 'card-body' }, el('p', { class: 'text' }, data.text))
+  if (data.note) body.append(el('p', { class: 'note' }, data.note))
+
+  if (data.reasons?.length) {
+    body.append(el('details', { class: 'why' },
+      el('summary', {}, 'Why?'),
+      el('ul', {}, ...data.reasons.map((reason) => el('li', {}, reason)))))
+  }
+
+  if (data.org && data.officialChannels?.length) {
+    const rows = data.officialChannels.flatMap(({ label, value }) => [el('dt', {}, label), el('dd', {}, value)])
+    const source = el('p', { class: 'source' }, `Published by ${data.orgDisplay} in ${data.org}`)
+    if (data.resolverUrl) {
+      source.append(' · ', el('a', { href: data.resolverUrl, target: '_blank', rel: 'noopener noreferrer' }, 'View on Sepolia'))
+    }
+    body.append(el('section', { class: 'official' },
+      el('h3', {}, `${data.orgDisplay}'s official channels`),
+      el('dl', { class: 'channels' }, ...rows),
+      source))
+  }
+
+  const card = el('article', { class: `card ${tone}` },
+    el('div', { class: 'band' }, icon(tone), el('div', {}, title, who)),
+    body)
+  result.replaceChildren(card)
+  result.hidden = false
+  document.body.classList.add('has-result')
+  title.focus()
+}
+
+async function check() {
+  const message = textarea.value.trim()
+  errorBox.hidden = true
+  if (!message) {
+    showError('Paste a message to check.')
+    textarea.focus()
+    return
+  }
+  setBusy(true)
+  try {
+    const response = await fetch('/api/check', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ message }),
+    })
+    const data = await response.json().catch(() => ({}))
+    if (!response.ok) throw new Error(data.error || 'Could not check right now. Please try again.')
+    render(data)
+  } catch (e) {
+    showError(e instanceof TypeError ? 'Could not reach Vero. Check your connection and try again.' : e.message)
+  } finally {
+    setBusy(false)
+  }
+}
+
+form.addEventListener('submit', (event) => {
+  event.preventDefault()
+  check()
+})
+
+// Ctrl+Enter / Cmd+Enter also checks.
+textarea.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !button.disabled) {
+    event.preventDefault()
+    check()
+  }
+})

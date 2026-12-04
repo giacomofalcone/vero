@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>vero · Does this message really come from who it claims to be?</title>
+  <meta name="description" content="Paste a suspicious message and check its phone numbers, links, emails and IBANs against the official channels organizations publish in ENS.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230A0A0A'/%3E%3Ctext x='16' y='22' font-family='Arial' font-weight='700' font-size='18' fill='white' text-anchor='middle'%3Ev%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <main class="wrap">
+    <header class="brand">
+      <h1>vero</h1>
+      <p class="tagline">Got a suspicious message? Paste it here and see if it really comes from who it claims to be.</p>
+    </header>
+
+    <form id="check-form" novalidate>
+      <label for="message" class="visually-hidden">Message to check</label>
+      <textarea id="message" name="message" rows="7" maxlength="5000" required
+        placeholder="Paste the message, phone number, link or IBAN here"></textarea>
+      <button type="submit" id="submit" class="primary">Check message</button>
+      <p id="error" class="error" role="alert" hidden></p>
+    </form>
+
+    <section id="result" aria-live="polite" hidden></section>
+
+    <footer>
+      <details>
+        <summary>How it works</summary>
+        <p>Organizations publish their official channels in their own ENS name, and only they can change them. Vero compares every channel in your message with those records. An AI helps read the message, but the verdict comes from the comparison.</p>
+      </details>
+      <details>
+        <summary>For developers and AI agents</summary>
+        <p>Vero is an agent too: it can be found by name at vero.eth, so other AI agents can check a counterparty before they pay or trust it.</p>
+      </details>
+      <p class="fineprint">Demo on Sepolia testnet · Demo Bank, Demo Post and Demo Exchange are fictional · <a href="https://github.com/giacomofalcone/vero">GitHub</a></p>
+    </footer>
+  </main>
+</body>
+</html>

@@ -88,11 +88,15 @@ src/extract.js   find phones, links/domains, emails, IBANs, SMS senders in a tex
 src/verify.js    deterministic comparison → verdict
 src/llm.js       LLM: understand the message, explain the verdict
 src/check.js     check a message end to end (ENS + extract + verify + LLM); used by CLI and server
+src/api.js       HTTP handlers (standard Request -> Response) + what the page shows
+src/limits.js    anti-abuse limits, all in one place (overridable with environment variables)
+src/store.js     counters and cache: Upstash Redis online, memory locally
 cli.js           terminal entry point
 scripts/         setup scripts that send transactions (run locally); demo organizations in scripts/orgs.json,
                  created by scripts/setup-orgs.js (plans and checks balances first; --dry-run sends nothing)
-server.js        web API + page + MCP endpoint
-public/          web page
+api/             Vercel functions (thin wrappers around src/api.js)
+server.js        local server: same handlers + the page (node server.js)
+public/          web page (plain HTML/CSS/JS)
 test/            tests
 ```
 
@@ -172,7 +176,7 @@ Each brick is small, runnable, part of the final product, and gets 1 or 2 commit
 5b. All demo organizations from `scripts/orgs.json` (Demo Bank, Demo Post, Demo Exchange); crypto deposit addresses as a channel.
 5c. Reverse lookup of channels across all verified organizations; the explanation uses only facts from the message and the records.
 6. Web page: paste a message, see the verdict. Anti-abuse limits, all configurable in one place: rate limit per IP (5 per minute, 100 per day), global cap of 500 LLM calls per day, cache for identical messages, and fallback to the deterministic verdict when the LLM is unavailable or a limit is reached.
-7. Deploy online (the live demo link is required). Auto-deploy from GitHub on every push. Choose the host here. Set the anti-abuse limits through the host's environment variables and check they work online.
+7. Deploy online (the live demo link is required) on Vercel (Hobby), with Upstash Redis for counters and cache. Auto-deploy from GitHub on every push. Set `ANTHROPIC_API_KEY`, the Upstash variables and (optionally) the anti-abuse limits through Vercel's environment variables, and check they work online.
 8. Agent identity: MCP tool `verify_counterparty` on the server, plus ENSIP-26 records on `vero.eth` pointing to it. The organization's official agent endpoint is checked like any other channel.
 9. Enhanced Access Control: Demo Bank's agent wallet can update only some records (e.g. `phone`), not `iban`. Show it working and failing.
 10. History + cooling-off: show when each record changed; an IBAN changed less than 48 hours ago gives 🟡. Cooling-off applies only when an existing record changes value, never to its first write (the demo organizations were created on Dec 4, so their records must not trigger it). Add a script that simulates an attack by changing the IBAN.

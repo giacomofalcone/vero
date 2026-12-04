@@ -1,0 +1,73 @@
+// Local server: the page (public/) and the API, with the same handlers that run on Vercel.
+// Usage: node server.js   then open http://localhost:3000
+import http from 'node:http'
+import fs from 'node:fs/promises'
+import path from 'node:path'
+
+// Load .env before the API modules read their settings (never printed).
+try { process.loadEnvFile() } catch {}
+const check = await import('./api/check.js')
+
+const PORT = Number(process.env.PORT) || 3000
+// Only this computer can connect, unless HOST says otherwise (e.g. HOST=0.0.0.0).
+// Vercel doesn't use this file: online, api/ and public/ are served by Vercel itself.
+const HOST = process.env.HOST || '127.0.0.1'
+const PUBLIC = path.resolve('public')
+const ROUTES = { '/api/check': check }
+const TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon',
+}
+
+// Node request -> standard Request (the client IP goes in x-forwarded-for, as on Vercel).
+async function toRequest(req, url) {
+  const chunks = []
+  for await (const chunk of req) chunks.push(chunk)
+  const headers = new Headers(req.headers)
+  headers.set('x-forwarded-for', req.socket.remoteAddress || 'unknown')
+  const hasBody = !['GET', 'HEAD'].includes(req.method)
+  return new Request(url, { method: req.method, headers, body: hasBody ? Buffer.concat(chunks) : undefined })
+}
+
+async function serveApi(req, res, url) {
+  const route = ROUTES[url.pathname]
+  const handler = route?.[req.method]
+  if (!handler) {
+    res.writeHead(route ? 405 : 404, { 'content-type': 'application/json' })
+    return res.end(JSON.stringify({ error: route ? 'Method not allowed' : 'Not found' }))
+  }
+  const response = await handler(await toRequest(req, url))
+  res.writeHead(response.status, Object.fromEntries(response.headers))
+  res.end(Buffer.from(await response.arrayBuffer()))
+}
+
+async function serveStatic(res, url) {
+  const file = path.join(PUBLIC, url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname))
+  if (!file.startsWith(PUBLIC + path.sep)) {
+    res.writeHead(403)
+    return res.end()
+  }
+  try {
+    const content = await fs.readFile(file)
+    res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream' })
+    res.end(content)
+  } catch {
+    res.writeHead(404, { 'content-type': 'text/plain' })
+    res.end('Not found')
+  }
+}
+
+http.createServer(async (req, res) => {
+  const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`)
+  try {
+    if (url.pathname.startsWith('/api/')) await serveApi(req, res, url)
+    else await serveStatic(res, url)
+  } catch (e) {
+    console.error(e)
+    if (!res.headersSent) res.writeHead(500)
+    res.end()
+  }
+}).listen(PORT, HOST, () => console.log(`Vero running on http://${HOST}:${PORT}`))

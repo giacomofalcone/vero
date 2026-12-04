@@ -1,0 +1,156 @@
+/* Minimal, calm, black and white. The only colors are the verdicts'. */
+:root {
+  --bg: #FAFAFA;
+  --surface: #FFFFFF;
+  --text: #0A0A0A;
+  --muted: #525252;
+  --border-strong: #D4D4D4;
+  --border: #E5E5E5;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Geist', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+.wrap {
+  max-width: 600px;
+  margin: 0 auto;
+  padding: 56px 20px 40px;
+}
+
+a { color: inherit; text-underline-offset: 2px; }
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* Brand */
+.brand { text-align: center; margin-bottom: 28px; }
+.brand h1 {
+  margin: 0;
+  font-size: 44px;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  transition: font-size 0.2s ease;
+}
+.tagline { margin: 14px auto 0; max-width: 420px; color: var(--muted); }
+
+body.has-result .wrap { padding-top: 28px; }
+body.has-result .brand { margin-bottom: 20px; }
+body.has-result .brand h1 { font-size: 28px; }
+body.has-result .tagline { font-size: 14px; margin-top: 8px; }
+
+/* Form */
+textarea {
+  display: block;
+  width: 100%;
+  min-height: 168px;
+  padding: 14px 16px;
+  font: inherit;
+  color: inherit;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  resize: vertical;
+}
+textarea::placeholder { color: #737373; }
+textarea:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+
+button.primary {
+  display: block;
+  width: 100%;
+  margin-top: 12px;
+  padding: 14px 16px;
+  font: inherit;
+  font-weight: 600;
+  color: #FFFFFF;
+  background: var(--text);
+  border: 0;
+  border-radius: 12px;
+  cursor: pointer;
+}
+button.primary:disabled { background: var(--muted); cursor: progress; }
+button.primary:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+
+.error { margin: 12px 0 0; font-size: 14px; color: #B42318; }
+
+/* Result card */
+.card {
+  margin-top: 24px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  overflow: hidden;
+}
+
+.band {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 16px 20px;
+  border-bottom: 1px solid;
+}
+.band svg { flex: none; width: 28px; height: 28px; }
+.band h2 { margin: 0; font-size: 20px; font-weight: 600; line-height: 1.35; }
+.band h2:focus { outline: none; }
+.band .who { margin: 2px 0 0; font-size: 14px; }
+
+.red .band    { color: #B42318; background: #FEF3F2; border-color: #FECDCA; }
+.green .band  { color: #067647; background: #ECFDF3; border-color: #ABEFC6; }
+.yellow .band { color: #B54708; background: #FFFAEB; border-color: #FEDF89; }
+
+.card-body { padding: 20px; }
+.text { margin: 0; font-size: 17px; }
+.note { margin: 12px 0 0; font-size: 13px; color: var(--muted); }
+
+.why, .official {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+summary { cursor: pointer; font-weight: 500; }
+summary:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; border-radius: 4px; }
+.why ul { margin: 8px 0 0; padding-left: 20px; font-size: 14px; color: var(--muted); }
+.why li + li { margin-top: 4px; }
+
+.official h3 { margin: 0 0 10px; font-size: 14px; font-weight: 600; }
+.channels {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px 16px;
+  margin: 0;
+  font-size: 14px;
+}
+.channels dt { color: var(--muted); }
+.channels dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.source { margin: 12px 0 0; font-size: 13px; color: var(--muted); }
+
+/* Footer */
+footer { margin-top: 40px; font-size: 14px; color: var(--muted); }
+footer details { padding: 12px 0; border-top: 1px solid var(--border); }
+footer summary { color: var(--text); }
+footer details p { margin: 8px 0 0; }
+.fineprint { margin: 20px 0 0; font-size: 12px; text-align: center; }
+
+@media (min-width: 640px) {
+  .wrap { padding-top: 96px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .brand h1 { transition: none; }
+}
