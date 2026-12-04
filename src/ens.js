@@ -1,11 +1,10 @@
-// Read an ENS name's text records on Sepolia (ENSv2), through the Universal Resolver.
+// Read an ENS name's text records (ENSv2), through the Universal Resolver.
+// The network (Sepolia or mainnet) is chosen in src/network.js.
 import { createPublicClient, http } from 'viem'
-import { sepolia } from 'viem/chains'
 import { normalize } from 'viem/ens'
+import { NET } from './network.js'
 
-export const RPC = process.env.SEPOLIA_RPC || 'https://ethereum-sepolia-rpc.publicnode.com'
-
-export const client = createPublicClient({ chain: sepolia, transport: http(RPC) })
+export const client = createPublicClient({ chain: NET.chain, transport: http(NET.rpc) })
 
 // The text record keys Vero knows about (records schema in CLAUDE.md).
 export const KEYS = [

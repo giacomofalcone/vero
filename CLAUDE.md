@@ -144,6 +144,20 @@ Contract addresses (pinned in ens-cli; they match the docs — the ENSv2 repo he
 
 RPC: `https://ethereum-sepolia-rpc.publicnode.com` (override with `SEPOLIA_RPC`).
 
+**Network switch**: `src/network.js` is the one place with chain, RPC, explorer and ENSv2 addresses. `VERO_NETWORK=sepolia` (default) or `mainnet`; mainnet RPC `https://ethereum-rpc.publicnode.com` (override with `MAINNET_RPC`). Setup scripts refuse to run on mainnet (wallets.json is testnet only).
+
+Mainnet ENSv2 (checked Dec 4, read-only): same in the [ENS docs deployments page](https://docs.ens.domains/learn/deployments/), [ens-cli `src/lib/contracts.ts`](https://github.com/ensdomains/ens-cli/blob/main/src/lib/contracts.ts) and [ensjs `chain.ts`](https://github.com/ensdomains/ensjs/pull/407); all have code on mainnet.
+
+| Contract | Address |
+|---|---|
+| ETH registrar | `0xD6D8369e55c94Ae8AFA714E6cF7AB5bE54D5CC81` (MIN_COMMITMENT_AGE 60 s) |
+| Payment token: USDC (real) | `0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48` (registrar prices in it) |
+| Resolver factory (VerifiableFactory) | `0x77510ba162dfeA3d8989E3f0928a691B345730D2` |
+| PermissionedResolver implementation | `0x565b0F456a04Ac9b48758190e90030623Cff57C5` |
+| Universal Resolver | `0xeEeEEEeE14D718C2B47D9923Deab1335E144EeEe` (same as viem's default) |
+
+Mainnet names (Dec 4): `vero.eth` and `demobank.eth` are taken by others; `demopost.eth`, `demoexchange.eth` and 5+ letter alternatives are free at ~8 USDC/year.
+
 Our names:
 
 | Name | Owner | Resolver |
@@ -167,8 +181,8 @@ How things work (all verified on Sepolia):
 - Mainnet: ENSv2 is live on mainnet since Oct 27, 2026. Decision: develop on Sepolia, final deploy on mainnet after brick 10.
 - Next, in order:
   1. Single text size: CSS updated, check it in the browser.
-  2. Mainnet preparation, no transactions: network configurable in one place; mainnet ENSv2 addresses from official sources; read-only check of availability and price of vero.eth, demobank.eth, demopost.eth, demoexchange.eth, and alternatives for Vero.
-  3. Brick 7 (deploy).
+  2. Brick 7 (deploy).
+- Mainnet preparation done (§6). To decide before the mainnet deploy: names for Vero and Demo Bank (`vero.eth`, `demobank.eth` taken), and how to handle mainnet keys and real USDC.
 
 ## 7. The plan — bricks in order
 

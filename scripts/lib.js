@@ -1,4 +1,4 @@
-// Shared helpers for setup scripts that send transactions on Sepolia (ENSv2).
+// Shared helpers for setup scripts that send transactions on the testnet (ENSv2).
 // Run locally only: they read private keys from wallets.json (gitignored).
 // get* helpers only read; the others send transactions.
 import fs from 'node:fs'
@@ -7,19 +7,16 @@ import {
   stringToBytes, concat, getContractAddress, toHex, zeroAddress, zeroHash, formatEther, BaseError,
 } from 'viem'
 import { privateKeyToAccount, generatePrivateKey } from 'viem/accounts'
-import { sepolia } from 'viem/chains'
 import { normalize, packetToBytes } from 'viem/ens'
-import { client, RPC } from '../src/ens.js'
+import { client } from '../src/ens.js'
+import { NET } from '../src/network.js'
 
-// ENSv2 contracts on Sepolia (same as ens-cli).
-const ADDR = {
-  registrar: '0xf633e7FC17e2bbE0D0965D18ec1821dcB754a3d3',
-  mockUsdc: '0x240b0316Df57887DBBE58b586508b19e633a14aa',
-  factory: '0xDa70306C98E97eCe36F997a21368e53298572991',
-  resolverImpl: '0x115eb53F0c60696633855F90b138178Fb40b2b2C',
-}
+// The keys in wallets.json are for testnet only (CLAUDE.md §9): never send from them on mainnet.
+if (!NET.testnet) throw new Error(`Setup scripts run on testnet only, not on ${NET.label} (unset VERO_NETWORK).`)
+
+const ADDR = NET.contracts
 const WALLETS_FILE = 'wallets.json'
-const EXPLORER = 'https://sepolia.etherscan.io'
+const EXPLORER = NET.explorer
 const ALL_ROLES = BigInt('0x' + '1'.repeat(64))
 const ONE_YEAR = 31536000n
 
@@ -75,7 +72,7 @@ export function loadWallet(role, { create = false } = {}) {
     console.log(`New "${role}" wallet saved in ${WALLETS_FILE}`)
   }
   const account = privateKeyToAccount(wallets[role])
-  return createWalletClient({ account, chain: sepolia, transport: http(RPC) })
+  return createWalletClient({ account, chain: NET.chain, transport: http(NET.rpc) })
 }
 
 // Simulate, send, wait for the receipt. Simulation makes reverts fail before paying gas.
@@ -131,10 +128,10 @@ export async function registerName(wallet, label, resolverAddress) {
   await send(wallet, { address: ADDR.registrar, abi: registrarAbi, functionName: 'commit', args: [commitment] }, 'commit')
 
   // While the commitment ages: mint test USDC and approve the registrar.
-  const [base, premium] = await client.readContract({ address: ADDR.registrar, abi: registrarAbi, functionName: 'getRegisterPrice', args: [label, ONE_YEAR, ADDR.mockUsdc] })
+  const [base, premium] = await client.readContract({ address: ADDR.registrar, abi: registrarAbi, functionName: 'getRegisterPrice', args: [label, ONE_YEAR, ADDR.paymentToken] })
   const amount = (base + premium) * 2n // margin in case the price moves
-  await send(wallet, { address: ADDR.mockUsdc, abi: usdcAbi, functionName: 'mint', args: [owner, amount] }, 'MockUSDC minted')
-  await send(wallet, { address: ADDR.mockUsdc, abi: usdcAbi, functionName: 'approve', args: [ADDR.registrar, amount] }, 'registrar approved')
+  await send(wallet, { address: ADDR.paymentToken, abi: usdcAbi, functionName: 'mint', args: [owner, amount] }, 'MockUSDC minted')
+  await send(wallet, { address: ADDR.paymentToken, abi: usdcAbi, functionName: 'approve', args: [ADDR.registrar, amount] }, 'registrar approved')
 
   const minAge = await client.readContract({ address: ADDR.registrar, abi: registrarAbi, functionName: 'MIN_COMMITMENT_AGE' })
   const waitS = Number(minAge) + 15
@@ -143,7 +140,7 @@ export async function registerName(wallet, label, resolverAddress) {
 
   await send(wallet, {
     address: ADDR.registrar, abi: registrarAbi, functionName: 'register',
-    args: [label, owner, secret, zeroAddress, resolverAddress, ONE_YEAR, ADDR.mockUsdc, zeroHash],
+    args: [label, owner, secret, zeroAddress, resolverAddress, ONE_YEAR, ADDR.paymentToken, zeroHash],
   }, `${label}.eth registered`)
 }
 

@@ -1,13 +1,13 @@
 // Web API, written as standard Request -> Response handlers so the same code runs
 // on Vercel (api/*.js) and in the local server (server.js).
 import { client } from './ens.js'
+import { NET } from './network.js'
 import { checkMessage } from './check.js'
 import { list, askText, displayPhone } from './verify.js'
 import { LIMITS, countCheck, takeLlmBudget } from './limits.js'
 import { createStore } from './store.js'
 
 const store = createStore()
-const EXPLORER = 'https://sepolia.etherscan.io'
 
 const json = (body, status = 200) => Response.json(body, { status, headers: { 'cache-control': 'no-store' } })
 
@@ -62,7 +62,7 @@ export function toView(result, resolverAddress = null) {
     text: result.explanation || summary(result),
     reasons: result.reasons,
     officialChannels: records ? officialChannels(records) : [],
-    resolverUrl: resolverAddress ? `${EXPLORER}/address/${resolverAddress}` : null,
+    resolverUrl: resolverAddress ? `${NET.explorer}/address/${resolverAddress}` : null,
     note: NOTES[result.llm] || null,
   }
 }
