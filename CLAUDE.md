@@ -29,6 +29,8 @@ Guidance for Claude Code in this repository. Read all of it before doing anythin
 
 **Who decides.** The verdict is computed by plain deterministic code. The LLM only extracts and explains; it can never turn a mismatch into "official". Channels extracted by the LLM are accepted only if they literally appear in the message.
 
+**Fixed rule: the LLM can only add alarm signals.** It never removes a signal found by the code and never makes a verdict more favorable (🔴 stays 🔴, 🟡 never becomes 🟢). Texts for the user are in English. 🟢 says "Official channels", never "Safe", and reminds what the organization never asks for (e.g. "Demo Bank never asks for your PIN or one-time codes").
+
 **Invisible blockchain.** The user never touches a wallet or sees a hash: they paste a message and get 🟢 / 🔴 / 🟡 with a short explanation.
 
 **Who is the real Demo Bank?** Vero keeps the list of verified organizations on-chain, in a text record of `vero.eth` (`verified-orgs`). In production an organization's ENS name would be its own web domain (ENS supports DNS names), which people already know.
@@ -83,6 +85,7 @@ src/ens.js       read records and their history from ENS
 src/extract.js   find phones, links/domains, emails, IBANs, SMS senders in a text
 src/verify.js    deterministic comparison → verdict
 src/llm.js       LLM: understand the message, explain the verdict
+src/check.js     check a message end to end (ENS + extract + verify + LLM); used by CLI and server
 cli.js           terminal entry point
 scripts/         setup scripts that send transactions (run locally)
 server.js        web API + page + MCP endpoint
@@ -160,9 +163,9 @@ Each brick is small, runnable, part of the final product, and gets 1 or 2 commit
 
 **Saturday Dec 5 — the agent and the ENSv2 features**
 
-5. LLM: who claims to be the sender, what is being asked (a code, a payment, a click), plain-language explanation. Choose the provider here; key in `.env`.
-6. Web page: paste a message, see the verdict.
-7. Deploy online (the live demo link is required). Auto-deploy from GitHub on every push. Choose the host here.
+5. LLM (Claude Haiku 5.5, Anthropic API, key `ANTHROPIC_API_KEY` in `.env`): who claims to be the sender, what is being asked (a code, a payment, a click), plain-language explanation. Everything provider-specific stays in `src/llm.js`, which also caps input and output length.
+6. Web page: paste a message, see the verdict. Anti-abuse limits, all configurable in one place: rate limit per IP (5 per minute, 100 per day), global cap of 500 LLM calls per day, cache for identical messages, and fallback to the deterministic verdict when the LLM is unavailable or a limit is reached.
+7. Deploy online (the live demo link is required). Auto-deploy from GitHub on every push. Choose the host here. Set the anti-abuse limits through the host's environment variables and check they work online.
 8. Agent identity: MCP tool `verify_counterparty` on the server, plus ENSIP-26 records on `vero.eth` pointing to it. The organization's official agent endpoint is checked like any other channel.
 9. Enhanced Access Control: Demo Bank's agent wallet can update only some records (e.g. `phone`), not `iban`. Show it working and failing.
 10. History + cooling-off: show when each record changed; an IBAN changed less than 48 hours ago gives 🟡. Add a script that simulates an attack by changing the IBAN.

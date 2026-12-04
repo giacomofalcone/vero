@@ -71,22 +71,26 @@ export function findAsks(text) {
   return Object.keys(ASKS).filter((ask) => sentences.some((s) => ASKS[ask].test(s)))
 }
 
-// Replace every match of `re` for which `pick` returns a value with spaces; collect the values.
-function take(text, re, pick, found) {
+// Replace every match of `re` for which `pick` returns [normalized, asWritten] with spaces,
+// and remember each normalized value with the way it was first written.
+function take(text, re, pick, into) {
   return text.replace(re, (...args) => {
-    const value = pick(...args)
+    const [value, written] = pick(...args) || []
     if (!value) return args[0]
-    found.add(value)
+    if (!into.has(value)) into.set(value, written.trim())
     return ' '.repeat(args[0].length)
   })
 }
 
+// -> { senders, domains, emails, phones, ibans } as normalized values (used for comparing),
+//    `written` mapping each normalized value to how it appears in the message (used for display),
+//    and `asks`.
 export function extract(message) {
-  const senders = new Set()
-  const domains = new Set()
-  const emails = new Set()
-  const phones = new Set()
-  const ibans = new Set()
+  const senders = new Map()
+  const domains = new Map()
+  const emails = new Map()
+  const phones = new Map()
+  const ibans = new Map()
   let text = message
 
   // SMS sender from a "From: DemoBank" line. Emails and phone numbers there are found below.
@@ -94,32 +98,37 @@ export function extract(message) {
   if (from) {
     const value = from[1].trim().replace(/^["'<]+|["'>]+$/g, '')
     if (value && !value.includes('@') && !normalizePhone(value)) {
-      senders.add(value)
+      senders.set(value, value)
       text = text.replace(from[0], ' '.repeat(from[0].length))
     }
   }
 
   text = take(text, URL_RE, (url) => {
-    const clean = url.replace(TRAILING_PUNCT, '')
-    return normalizeHost(clean.replace(/^https?:\/\//i, '').split(/[/?#]/)[0])
+    const host = url.replace(TRAILING_PUNCT, '').replace(/^https?:\/\//i, '').split(/[/?#]/)[0]
+    return [normalizeHost(host), host]
   }, domains)
-  text = take(text, EMAIL_RE, (email) => email.replace(TRAILING_PUNCT, '').toLowerCase(), emails)
+  text = take(text, EMAIL_RE, (email) => {
+    const clean = email.replace(TRAILING_PUNCT, '')
+    return [clean.toLowerCase(), clean]
+  }, emails)
   text = take(text, DOMAIN_RE, (_, host) => {
     const tld = host.split('.').pop().toLowerCase()
-    return NOT_TLDS.has(tld) ? null : normalizeHost(host)
+    return NOT_TLDS.has(tld) ? null : [normalizeHost(host), host]
   }, domains)
   text = take(text, IBAN_RE, (raw) => {
     const iban = normalizeIban(raw)
-    return isValidIban(iban) ? iban : null
+    return isValidIban(iban) ? [iban, raw] : null
   }, ibans)
-  take(text, PHONE_RE, (raw) => normalizePhone(raw), phones)
+  take(text, PHONE_RE, (raw) => [normalizePhone(raw), raw], phones)
 
+  const all = [senders, domains, emails, phones, ibans]
   return {
-    senders: [...senders],
-    domains: [...domains],
-    emails: [...emails],
-    phones: [...phones],
-    ibans: [...ibans],
+    senders: [...senders.keys()],
+    domains: [...domains.keys()],
+    emails: [...emails.keys()],
+    phones: [...phones.keys()],
+    ibans: [...ibans.keys()],
+    written: Object.fromEntries(all.flatMap((m) => [...m])),
     asks: findAsks(message),
   }
 }

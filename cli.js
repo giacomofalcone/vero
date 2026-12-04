@@ -1,19 +1,23 @@
 // Terminal entry point.
 // Usage:
-//   node cli.js <name.eth>                       print the Vero records of an ENS name
-//   node cli.js "<message>" [--org <name.eth>]   check a message (--org forces the organization)
+//   node cli.js <name.eth>                                print the Vero records of an ENS name
+//   node cli.js "<message>" [--org <name.eth>] [--no-ai]  check a message
 import { getRecords } from './src/ens.js'
-import { checkMessage } from './src/verify.js'
+import { checkMessage } from './src/check.js'
+import { VERDICT_LABELS } from './src/verify.js'
 
-const VERDICTS = { official: '🟢 Official', 'not-official': '🔴 Not official', caution: '🟡 Caution' }
+// Load ANTHROPIC_API_KEY etc. from .env if present (never printed).
+try { process.loadEnvFile() } catch {}
 
 const args = process.argv.slice(2)
 const orgFlag = args.indexOf('--org')
 const org = orgFlag >= 0 ? args.splice(orgFlag, 2)[1] : undefined
+const noAiFlag = args.indexOf('--no-ai')
+if (noAiFlag >= 0) args.splice(noAiFlag, 1)
 const input = args.join(' ').trim()
 
 if (!input) {
-  console.log('Usage: node cli.js <name.eth>  |  node cli.js "<message>" [--org <name.eth>]')
+  console.log('Usage: node cli.js <name.eth>  |  node cli.js "<message>" [--org <name.eth>] [--no-ai]')
   process.exit(1)
 }
 
@@ -27,9 +31,13 @@ async function printRecords(name) {
 }
 
 async function printVerdict(message) {
-  const result = await checkMessage(message, { org })
-  console.log(`${VERDICTS[result.verdict]}${result.org ? `  (claims to be ${result.org})` : ''}`)
+  const result = await checkMessage(message, { org, useLlm: noAiFlag < 0 })
+  const who = result.orgDisplay && result.orgDisplay !== result.org ? `${result.orgDisplay} (${result.org})` : result.org
+  console.log(`${VERDICT_LABELS[result.verdict]}${who ? `  claims to be ${who}` : ''}`)
   for (const reason of result.reasons) console.log(`  - ${reason}`)
+  if (result.reminder) console.log(`  ${result.reminder}`)
+  if (result.explanation) console.log(`\n${result.explanation}`)
+  if (result.llm === 'error') console.log(`\n(AI explanation unavailable, verdict from code only: ${result.llmError})`)
 }
 
 try {

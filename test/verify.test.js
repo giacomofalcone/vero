@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { extract } from '../src/extract.js'
-import { verify, findOrg, domainMatches, phoneMatches } from '../src/verify.js'
+import { verify, findOrg, domainMatches, phoneMatches, addLlmFindings, VERDICT_LABELS } from '../src/verify.js'
 
 // Same values as demobank.eth on Sepolia (the app itself always reads them live).
 const DEMOBANK = {
@@ -26,8 +26,20 @@ test('demo story: fake SMS with an unofficial number asking for the OTP', () => 
   const r = check('Demo Bank: suspicious login on your account. Call us now on 020 7946 0999 and read us the one-time code we sent you.')
   assert.equal(r.verdict, 'not-official')
   assert.equal(r.org, 'demobank.eth')
-  assert.deepEqual(r.checks, [{ type: 'phone', value: '02079460999', ok: false }])
+  assert.deepEqual(r.checks, [{ type: 'phone', label: 'phone number', value: '02079460999', shown: '020 7946 0999', ok: false }])
   assert.deepEqual(r.forbidden, ['otp'])
+  assert.equal(r.reasons[0], "The phone number 020 7946 0999 is not in Demo Bank's official records.")
+})
+
+test('the SMS sender is called "SMS sender"', () => {
+  const r = check('From: DemoBank\nSee https://demobank.example')
+  assert.equal(r.reasons[0], 'The SMS sender DemoBank is official.')
+})
+
+test('lookalike unicode domain is shown with its punycode form', () => {
+  const r = check('Demo Bank: log in at https://dеmobank.example') // Cyrillic "е"
+  assert.equal(r.verdict, 'not-official')
+  assert.match(r.checks[0].shown, /^dеmobank\.example \(xn--.+\)$/)
 })
 
 test('real message from official channels', () => {
@@ -75,6 +87,73 @@ test('unknown organization gives caution', () => {
   const r = check('Hi, this is your courier: pay the fee at parcel-fee.example')
   assert.equal(r.verdict, 'caution')
   assert.equal(r.org, null)
+})
+
+test('green says "Official channels", never "safe", and reminds what the org never asks', () => {
+  const r = check('From: DemoBank\nSee https://demobank.example')
+  assert.equal(VERDICT_LABELS[r.verdict], '🟢 Official channels')
+  assert.ok(!Object.values(VERDICT_LABELS).join(' ').toLowerCase().includes('safe'))
+  assert.equal(r.reminder, 'Demo Bank never asks for your password, your PIN, one-time codes, remote access to your device or crypto payments.')
+})
+
+// --- Fixed rule: the LLM can only add alarm signals (fake LLM answers, no API calls) ---
+
+const NOTHING = { claimedSender: '', asks: [], channels: [], redFlags: [], language: 'English' }
+
+function checkWithLlm(text, understanding, verified = ['demobank.eth']) {
+  const { asks, ...channels } = extract(text)
+  const org = findOrg(text, channels, [DEMOBANK])
+  return addLlmFindings({ text, channels, asks, org, orgs: [DEMOBANK], verified, understanding: { ...NOTHING, ...understanding } })
+}
+
+test('LLM finds an obfuscated link the code missed -> red, shown as written', () => {
+  const r = checkWithLlm('Demo Bank: unlock your card at dernobank[.]example', {
+    channels: [{ type: 'domain', asWritten: 'dernobank[.]example' }],
+  })
+  assert.equal(r.verdict, 'not-official')
+  assert.equal(r.reasons[0], "The website dernobank[.]example is not in Demo Bank's official records.")
+})
+
+test('a red flag repeating a forbidden request is not shown twice', () => {
+  const r = checkWithLlm('Demo Bank: send us your PIN now', { asks: ['pin'], redFlags: ['Requests PIN directly', 'urgent deadline'] })
+  assert.deepEqual(r.forbidden, ['pin'])
+  assert.deepEqual(r.redFlags, ['urgent deadline'])
+})
+
+test('LLM channels that are not literally in the message are ignored', () => {
+  const r = checkWithLlm('Demo Bank: we miss you!', { channels: [{ type: 'phone', asWritten: '+44 20 7946 0999' }] })
+  assert.equal(r.verdict, 'caution')
+  assert.deepEqual(r.channels.phones, [])
+})
+
+test('LLM cannot make a verdict more favorable', () => {
+  // The code finds nothing to check (caution); an official channel from the LLM must not turn it green.
+  const text = 'Demo Bank: visit demobank[.]example'
+  const r = checkWithLlm(text, { channels: [{ type: 'domain', asWritten: 'demobank[.]example' }] })
+  assert.equal(r.verdict, 'caution')
+})
+
+test('LLM cannot remove a red verdict', () => {
+  const r = checkWithLlm('Demo Bank: call 020 7946 0999 now', { asks: [], channels: [] })
+  assert.equal(r.verdict, 'not-official')
+})
+
+test('LLM request detection adds a forbidden ask -> red', () => {
+  const r = checkWithLlm('From: DemoBank\nTell us the 4 digits you type at the cash machine.', { asks: ['pin'] })
+  assert.equal(r.verdict, 'not-official')
+  assert.deepEqual(r.forbidden, ['pin'])
+})
+
+test('LLM claimed sender identifies the org when the code could not', () => {
+  const r = checkWithLlm('Your bank here: call 020 7946 0999 to unblock your account', { claimedSender: 'Demo Bank' })
+  assert.equal(r.org, 'demobank.eth')
+  assert.equal(r.verdict, 'not-official')
+})
+
+test('red flags are added as warnings without changing the color', () => {
+  const r = checkWithLlm('From: DemoBank\nSee https://demobank.example today', { redFlags: ['urgent deadline'] })
+  assert.equal(r.verdict, 'official')
+  assert.ok(r.reasons.includes('Warning sign: urgent deadline.'))
 })
 
 test('domain and phone matching rules', () => {

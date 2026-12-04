@@ -73,7 +73,14 @@ test('From line with a phone or an email is not an SMS sender', () => {
 })
 
 test('a message without channels', () => {
-  assert.deepEqual(extract('Hi, how are you?'), { senders: [], domains: [], emails: [], phones: [], ibans: [], asks: [] })
+  assert.deepEqual(extract('Hi, how are you?'), { senders: [], domains: [], emails: [], phones: [], ibans: [], written: {}, asks: [] })
+})
+
+test('each channel remembers how it was written', () => {
+  const r = extract('Call 020 7946 0999 or visit https://Login.DemoBank.example/x and pay GB62 DEMO 0000 0012 3456 78.')
+  assert.equal(r.written['02079460999'], '020 7946 0999')
+  assert.equal(r.written['login.demobank.example'], 'Login.DemoBank.example')
+  assert.equal(r.written['GB62DEMO00000012345678'], 'GB62 DEMO 0000 0012 3456 78')
 })
 
 test('what the message asks for', () => {
