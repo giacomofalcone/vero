@@ -88,6 +88,7 @@ src/history.js   records and resolver history (events, cached) and the 24-hour b
 src/extract.js   find phones, links/domains, emails, IBANs, SMS senders in a text
 src/verify.js    deterministic comparison → verdict
 src/llm.js       LLM: understand the message, explain the verdict
+src/erc8004.js   ERC-8004 registration file and ENSIP-25 keys (pure functions)
 src/check.js     check a message end to end (ENS + extract + verify + LLM); used by CLI and server
 src/api.js       HTTP handlers (standard Request -> Response) + what the page shows
 src/limits.js    anti-abuse limits, all in one place (overridable with environment variables)
@@ -172,6 +173,15 @@ Mainnet ENSv2 (checked Dec 4, read-only): same in the [ENS docs deployments page
 | PermissionedResolver implementation | `0x565b0F456a04Ac9b48758190e90030623Cff57C5` |
 | Universal Resolver | `0xeEeEEEeE14D718C2B47D9923Deab1335E144EeEe` (same as viem's default) |
 
+ERC-8004 IdentityRegistry (`agentRegistry` in `src/network.js`; source: README of [erc-8004-contracts](https://github.com/erc-8004/erc-8004-contracts), the mainnet one is also in ENSIP-25's example):
+
+| Network | IdentityRegistry |
+|---|---|
+| Mainnet | `0x8004A169FB4a3325136EB29fA0ceB6D2e539a432` |
+| Sepolia | `0x8004A818BFB912233c491871b3d84c89A494BD9e` |
+
+ENSIP-25 key on the ENS name: `agent-registration[<registry as ERC-7930, lowercase hex>][<agentId>]`, any non-empty value (recommended `"1"`); missing or empty = not linked. ERC-7930 for EVM: `0x` + `0001` + `0000` + chain id length (1 byte) + chain id (big-endian, no leading zeros) + `14` + address. Mainnet registry → `0x000100000101148004a169fb4a3325136eb29fa0ceb6d2e539a432`. `agent-context` cites the key (ENSIP-26), so the agentId is found from the name.
+
 Mainnet names (Dec 4): `vero.eth` and `demobank.eth` are taken by others. `verocheck.eth` is free: 8.000021 USDC for 365 days (`getRegisterPrice` base 8000021, premium 0).
 
 Our names:
@@ -197,6 +207,7 @@ How things work (all verified on Sepolia):
 - Page rules: minimal black and white, the only colors are the verdicts'; Geist; one text size (16px) and one line height for everything except the "vero" wordmark and the bottom line "Demo on Sepolia testnet · … · GitHub" (13px, #525252); hierarchy only through weight (600/700) and color (#0A0A0A, #525252, verdict colors). Text from the server is inserted as text, never HTML.
 - LLM rules: see §2 (only adds alarms; explanation uses only facts from the message and the records; "doesn't use X's official channels", never "not from X").
 - Mainnet: ENSv2 is live on mainnet since Oct 27, 2026. Decision (Dec 4): only Vero's agent name goes on mainnet; organizations and `verified-orgs` stay on Sepolia. ✅ Done Dec 5: `verocheck.eth` registered for 12 months, owned by Giacomo's Rabby wallet, its own resolver, 4 records (`description`, `agent-context`, `agent-endpoint[mcp]`, `agent-endpoint[web]`), with `scripts/register-identity.js` (rehearsed on Sepolia first). The script's key paid and wrote the records, then revoked all its roles and sent the leftover ETH and USDC back: it has no powers left. We didn't use the ENS app because it asks to sign a "Smart Sessions" permission with a SUDO policy that never expires. The identity network now defaults to mainnet: page, `/api/agent` and `examples/payment-agent.js` find Vero there.
+- Brick 11a done (Dec 5, code only, no transactions): `src/erc8004.js` (ERC-7930, ENSIP-25 keys, registration file) and `GET /.well-known/agent-registration.json` (rewrite in `vercel.json` to `/api/registration`; same route in `server.js`), built live from `verocheck.eth`'s records; `registrations` is `[]` until the ENSIP-25 record is set. Next: 11b (local page to sign the 2 transactions with Rabby: register in ERC-8004, set the ENSIP-25 record), 11c (show the check in `/api/agent` and `payment-agent.js`).
 - Next (Sunday Dec 6): final README, `AI_USAGE.md`, video.
 
 ## 7. The plan — bricks in order

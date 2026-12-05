@@ -26,6 +26,8 @@ const NETWORKS = {
       paymentToken: '0x240b0316Df57887DBBE58b586508b19e633a14aa', // MockUSDC, free mint
       factory: '0xDa70306C98E97eCe36F997a21368e53298572991', // VerifiableFactory
       resolverImpl: '0x115eb53F0c60696633855F90b138178Fb40b2b2C', // PermissionedResolver
+      // ERC-8004 IdentityRegistry. Source: README of github.com/erc-8004/erc-8004-contracts.
+      agentRegistry: '0x8004A818BFB912233c491871b3d84c89A494BD9e',
     },
   },
   // Sources: docs.ens.domains/learn/deployments ("Mainnet (ENSv2)"), cross-checked with
@@ -45,6 +47,9 @@ const NETWORKS = {
       paymentToken: '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48', // USDC (real money)
       factory: '0x77510ba162dfeA3d8989E3f0928a691B345730D2', // VerifiableFactory
       resolverImpl: '0x565b0F456a04Ac9b48758190e90030623Cff57C5', // PermissionedResolver
+      // ERC-8004 IdentityRegistry. Sources: README of github.com/erc-8004/erc-8004-contracts,
+      // and the example in ENSIP-25 (docs.ens.domains/ensip/25).
+      agentRegistry: '0x8004A169FB4a3325136EB29fA0ceB6D2e539a432',
     },
   },
 }

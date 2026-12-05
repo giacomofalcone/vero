@@ -10,13 +10,22 @@ const check = await import('./api/check.js')
 const health = await import('./api/health.js')
 const mcp = await import('./api/mcp.js')
 const agent = await import('./api/agent.js')
+const registration = await import('./api/registration.js')
 
 const PORT = Number(process.env.PORT) || 3000
 // Only this computer can connect, unless HOST says otherwise (e.g. HOST=0.0.0.0).
 // Vercel doesn't use this file: online, api/ and public/ are served by Vercel itself.
 const HOST = process.env.HOST || '127.0.0.1'
 const PUBLIC = path.resolve('public')
-const ROUTES = { '/api/check': check, '/api/health': health, '/api/mcp': mcp, '/api/agent': agent }
+const ROUTES = {
+  '/api/check': check,
+  '/api/health': health,
+  '/api/mcp': mcp,
+  '/api/agent': agent,
+  '/api/registration': registration,
+}
+// Same rewrites as vercel.json.
+const REWRITES = { '/.well-known/agent-registration.json': '/api/registration' }
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
@@ -65,6 +74,7 @@ async function serveStatic(res, url) {
 
 http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`)
+  if (REWRITES[url.pathname]) url.pathname = REWRITES[url.pathname]
   try {
     if (url.pathname.startsWith('/api/')) await serveApi(req, res, url)
     else await serveStatic(res, url)

@@ -7,6 +7,7 @@ import { llmAvailable } from './llm.js'
 import { list, askText, displayPhone, agentEndpoints } from './verify.js'
 import { LIMITS, countCheck, takeLlmBudget } from './limits.js'
 import { createStore } from './store.js'
+import { registrationKey, registrationKeysIn, registrationFile } from './erc8004.js'
 
 // Shared with src/mcp.js: the site and the MCP tool count checks against the same per-IP limits.
 export const store = createStore()
@@ -71,6 +72,29 @@ export async function handleAgent() {
     console.error('agent records read failed:', e)
   }
   return json(agent)
+}
+
+// GET /.well-known/agent-registration.json  Vero's ERC-8004 registration file, built from the
+// live ENS records of its agent name. An agentId cited in agent-context goes in "registrations"
+// only if its ENSIP-25 record is set (non-empty) on the name. If ENS can't be read: 503, never
+// a partial file.
+export async function handleRegistration() {
+  const name = IDENTITY_NET.agentName
+  const chainId = IDENTITY_NET.chain.id
+  const registry = IDENTITY_NET.contracts.agentRegistry
+  try {
+    const records = await getRecords(name, ['description', 'agent-context', 'agent-endpoint[mcp]', 'agent-endpoint[web]'])
+    const cited = registrationKeysIn(records['agent-context'], chainId, registry)
+    const links = cited.length ? await getRecords(name, cited.map((id) => registrationKey(chainId, registry, id))) : {}
+    const agentIds = cited.filter((id) => links[registrationKey(chainId, registry, id)])
+    const file = registrationFile({ name, records, agentIds, registry: { chainId, address: registry } })
+    return Response.json(file, {
+      headers: { 'cache-control': 'public, max-age=60', 'access-control-allow-origin': '*' },
+    })
+  } catch (e) {
+    console.error('registration records read failed:', e)
+    return json({ error: 'Could not read the ENS records right now. Please try again.' }, 503)
+  }
 }
 
 // Discreet note when there is no AI explanation, by cause (result.llm).
