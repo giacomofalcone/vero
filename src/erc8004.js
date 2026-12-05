@@ -47,8 +47,22 @@ export function registrationKeysIn(text, chainId, registry) {
   return ids
 }
 
+// The agent's image, served by its web page (public/vero-agent.png).
+export const AGENT_IMAGE_FILE = 'vero-agent.png'
+
+// The image URL on the agent's web endpoint (agent-endpoint[web]), only if that is https; else null.
+export function agentImage(web) {
+  try {
+    if (new URL(web).protocol !== 'https:') return null
+  } catch {
+    return null
+  }
+  return `${web.replace(/\/+$/, '')}/${AGENT_IMAGE_FILE}`
+}
+
 // The EIP-8004 registration file, from the agent's ENS records (read live by the caller).
 // agentIds: only those whose ENSIP-25 record is set, so the link holds in both directions.
+// image: from agent-endpoint[web] (see agentImage), left out when there is none.
 export function registrationFile({
   name,
   records,
@@ -60,10 +74,12 @@ export function registrationFile({
     records['agent-endpoint[web]'] && { name: 'web', endpoint: records['agent-endpoint[web]'] },
     { name: 'ENS', endpoint: name, version: 'v1' },
   ].filter(Boolean)
+  const image = agentImage(records['agent-endpoint[web]'])
   return {
     type: REGISTRATION_TYPE,
     name: AGENT_DISPLAY_NAME,
     description: records.description || '',
+    ...(image && { image }),
     services,
     x402Support: false,
     active: true,

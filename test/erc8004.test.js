@@ -71,6 +71,7 @@ test('registration file from the ENS records, without agentIds', () => {
     type: 'https://eips.ethereum.org/EIPS/eip-8004#registration-v1',
     name: AGENT_DISPLAY_NAME,
     description: 'Vero checks official channels.',
+    image: 'https://vero.example/vero-agent.png',
     services: [
       { name: 'MCP', endpoint: 'https://vero.example/api/mcp', version: LATEST_PROTOCOL_VERSION },
       { name: 'web', endpoint: 'https://vero.example' },
@@ -87,4 +88,14 @@ test('registration file with an agentId; a service without its record is left ou
   const file = registrationFile({ name: 'verocheck.eth', records, agentIds: ['167'], registry: REGISTRY })
   assert.deepEqual(file.services.map((s) => s.name), ['web', 'ENS'])
   assert.deepEqual(file.registrations, [{ agentId: 167, agentRegistry: `eip155:1:${MAINNET_REGISTRY}` }])
+})
+
+test('registration file image: from an https agent-endpoint[web] only, without a double slash', () => {
+  const image = (web) => registrationFile({ name: 'verocheck.eth', records: { 'agent-endpoint[web]': web }, registry: REGISTRY }).image
+  assert.equal(image('https://vero.example/'), 'https://vero.example/vero-agent.png')
+  assert.equal(image('https://vero.example/app//'), 'https://vero.example/app/vero-agent.png')
+  assert.equal(image('http://vero.example'), undefined)
+  assert.equal(image('not a url'), undefined)
+  const file = registrationFile({ name: 'verocheck.eth', records: { description: 'x' }, registry: REGISTRY })
+  assert.equal('image' in file, false)
 })
