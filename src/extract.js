@@ -1,5 +1,5 @@
-// Find the checkable channels in a message: SMS sender, web domains, emails, phones, IBANs,
-// crypto addresses (0x...),
+// Find the checkable channels in a message: SMS sender, links (full URLs), web domains, emails,
+// phones, IBANs, crypto addresses (0x...),
 // plus what the message asks for (password, PIN, OTP...).
 // Pure functions, no network. Each match is blanked out of the text before the next search,
 // so the same characters are never read twice (e.g. IBAN digits are not also a phone number).
@@ -41,6 +41,24 @@ export function normalizeHost(host) {
     return null
   }
 }
+
+// A full link, normalized so the same address is always written the same way:
+// "HTTPS://Demobank.Agents.Example/mcp/#top" -> "https://demobank.agents.example/mcp".
+// Scheme and host lowercase, host in punycode, no fragment, no trailing slash; the query stays.
+// Without a scheme ("www.x.example") it gets "http://", so it never equals an https endpoint.
+// Returns null if there is no valid host.
+export function normalizeLink(raw) {
+  try {
+    const url = new URL(/^https?:\/\//i.test(raw) ? raw : `http://${raw}`)
+    if (!normalizeHost(url.hostname)) return null
+    return `${url.protocol}//${url.host}${url.pathname.replace(/\/+$/, '')}${url.search}`
+  } catch {
+    return null
+  }
+}
+
+// The host of a normalized link: "https://demobank.agents.example/mcp" -> "demobank.agents.example".
+export const linkHost = (link) => new URL(link).hostname
 
 // "+44 (0)20 7946 0123" -> "+442079460123", "0044 ..." -> "+44...", "020 7946 0123" -> "02079460123".
 // Returns null if it doesn't look like a phone number.
@@ -88,11 +106,12 @@ function take(text, re, pick, into) {
   })
 }
 
-// -> { senders, domains, emails, phones, ibans, addresses } as normalized values (used for comparing),
-//    `written` mapping each normalized value to how it appears in the message (used for display),
-//    and `asks`.
+// -> { senders, links, domains, emails, phones, ibans, addresses } as normalized values (used for
+//    comparing), `written` mapping each normalized value to how it appears in the message (used for
+//    display), and `asks`. Links have a scheme or start with "www."; hosts written alone are domains.
 export function extract(message) {
   const senders = new Map()
+  const links = new Map()
   const domains = new Map()
   const emails = new Map()
   const phones = new Map()
@@ -111,9 +130,9 @@ export function extract(message) {
   }
 
   text = take(text, URL_RE, (url) => {
-    const host = url.replace(TRAILING_PUNCT, '').replace(/^https?:\/\//i, '').split(/[/?#]/)[0]
-    return [normalizeHost(host), host]
-  }, domains)
+    const clean = url.replace(TRAILING_PUNCT, '')
+    return [normalizeLink(clean), clean]
+  }, links)
   text = take(text, EMAIL_RE, (email) => {
     const clean = email.replace(TRAILING_PUNCT, '')
     return [clean.toLowerCase(), clean]
@@ -129,9 +148,10 @@ export function extract(message) {
   }, ibans)
   take(text, PHONE_RE, (raw) => [normalizePhone(raw), raw], phones)
 
-  const all = [senders, domains, emails, phones, ibans, addresses]
+  const all = [senders, links, domains, emails, phones, ibans, addresses]
   return {
     senders: [...senders.keys()],
+    links: [...links.keys()],
     domains: [...domains.keys()],
     emails: [...emails.keys()],
     phones: [...phones.keys()],

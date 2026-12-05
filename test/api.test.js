@@ -13,6 +13,7 @@ const DEMOBANK = {
     sms: 'DemoBank',
     iban: 'GB62DEMO00000012345678',
     'never-asks': 'password, pin, otp',
+    'agent-endpoint[mcp]': 'https://demobank.agents.example/mcp',
   },
 }
 
@@ -28,6 +29,7 @@ test('official channels are shown as label/value rows, formatted for reading', (
     { label: 'Phone', value: '+44 20 7946 0123' },
     { label: 'SMS sender', value: 'DemoBank' },
     { label: 'IBAN', value: 'GB62 DEMO 0000 0012 3456 78' },
+    { label: 'AI agent (MCP)', value: 'https://demobank.agents.example/mcp' },
     { label: 'Never asks for', value: 'your password, your PIN, one-time codes' },
   ])
 })

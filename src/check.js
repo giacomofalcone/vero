@@ -4,7 +4,7 @@
 import { createHash } from 'node:crypto'
 import { getRecords } from './ens.js'
 import { extract } from './extract.js'
-import { REGISTRY, list, findOrg, verify, addLlmFindings, isGrounded, displayPhone } from './verify.js'
+import { REGISTRY, list, findOrg, findClaimedOrg, verify, addLlmFindings, isGrounded, displayPhone } from './verify.js'
 import { llmAvailable, understand, explain } from './llm.js'
 
 // Options:
@@ -14,6 +14,7 @@ import { llmAvailable, understand, explain } from './llm.js'
 //   allowLlm   async () => boolean, asked right before spending LLM calls (global budget)
 //   cache      store with get/set; results are keyed by the message AND the records read now,
 //              so a changed record never serves an old verdict
+//   readRecords  async (name, keys?) => records; reads ENS by default (tests pass fixed records)
 // result.llm: 'used' | 'off' (no key or disabled) | 'limited-day' (global daily budget used up) | 'error'.
 // result.orgRecords: the identified organization's records (for showing its official channels).
 // result.orgVerified: whether that organization is in `verified-orgs`.
@@ -22,18 +23,18 @@ export async function checkMessage(text, options = {}) {
   return { ...result, orgVerified: Boolean(result.org) && result.verifiedOrgs.includes(result.org) }
 }
 
-async function check(text, { org: orgName, useLlm = true, allowLlm = async () => true, cache = null, cacheSeconds = 600 } = {}) {
-  const registry = await getRecords(REGISTRY, ['verified-orgs'])
+async function check(text, { org: orgName, useLlm = true, allowLlm = async () => true, cache = null, cacheSeconds = 600, readRecords = getRecords } = {}) {
+  const registry = await readRecords(REGISTRY, ['verified-orgs'])
   const verified = list(registry['verified-orgs']).map((n) => n.toLowerCase())
   const claim = orgName?.trim().toLowerCase()
-  const byEnsName = claim?.includes('.')
+  const byEnsName = /^\S+\.\S+$/.test(claim || '') // "demobank.eth"; "Demo Bank Ltd." is a name
   const names = byEnsName ? [claim] : verified
-  const orgs = await Promise.all(names.map(async (name) => ({ name, records: await getRecords(name) })))
+  const orgs = await Promise.all(names.map(async (name) => ({ name, records: await readRecords(name) })))
   const { asks, ...channels } = extract(text)
-  // A claimed name ("Demo Bank") is matched like a sender in a message: display name or SMS sender.
+  // A claimed name must be exactly an organization's display name or SMS sender.
   const org = !claim ? findOrg(text, channels, orgs)
     : byEnsName ? { ...orgs[0], via: 'name' }
-    : findOrg(claim, { senders: [claim] }, orgs)
+    : findClaimedOrg(claim, orgs)
   const unknownClaim = Boolean(claim) && !org
   const recordsOf = (name) => orgs.find((o) => o.name === name)?.records ?? null
 

@@ -27,6 +27,7 @@ export const KEYS = [
   'org.telegram',
   'agent-context',
   'agent-endpoint[mcp]',
+  'agent-endpoint[a2a]',
   'agent-endpoint[web]',
   'verified-orgs',
 ]

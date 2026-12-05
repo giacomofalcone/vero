@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { extract, normalizePhone, isValidIban } from '../src/extract.js'
+import { extract, normalizePhone, normalizeLink, isValidIban } from '../src/extract.js'
 
 test('fake SMS from the demo story', () => {
   const r = extract('Demo Bank: suspicious login on your account. Call us now on 020 7946 0999 and read us the one-time code we sent you.')
@@ -9,20 +9,29 @@ test('fake SMS from the demo story', () => {
   assert.deepEqual(r.ibans, [])
 })
 
-test('domains from links, www and bare hosts', () => {
+test('links (with a scheme or www.) and domains (bare hosts)', () => {
   const r = extract('Log in at https://login.demobank.example/verify?id=123456789, or www.demobank-secure.example, or dernobank.example/login.')
-  assert.deepEqual(r.domains, ['login.demobank.example', 'www.demobank-secure.example', 'dernobank.example'])
+  assert.deepEqual(r.links, ['https://login.demobank.example/verify?id=123456789', 'http://www.demobank-secure.example'])
+  assert.deepEqual(r.domains, ['dernobank.example'])
   assert.deepEqual(r.phones, []) // digits inside the link are not a phone
+})
+
+test('links are normalized: lowercase scheme and host, no fragment, no trailing slash, query kept', () => {
+  assert.equal(normalizeLink('HTTPS://DemoBank.Agents.Example/mcp/#top'), 'https://demobank.agents.example/mcp')
+  assert.equal(normalizeLink('https://demobank.example/'), 'https://demobank.example')
+  assert.equal(normalizeLink('https://demobank.example/a/?id=1#x'), 'https://demobank.example/a?id=1')
+  assert.equal(normalizeLink('http://localhost:3000/x'), null)
 })
 
 test('domain at the end of a sentence, uppercase', () => {
   assert.deepEqual(extract('Visit DemoBank.Example.').domains, ['demobank.example'])
 })
 
-test('lookalike unicode domain becomes punycode', () => {
-  const [domain] = extract('Go to https://dеmobank.example now').domains // Cyrillic "е"
+test('lookalike unicode host becomes punycode', () => {
+  const [link] = extract('Go to https://dеmobank.example now').links // Cyrillic "е"
+  assert.ok(link.startsWith('https://xn--'))
+  const [domain] = extract('Go to dеmobank.example now').domains
   assert.ok(domain.startsWith('xn--'))
-  assert.notEqual(domain, 'demobank.example')
 })
 
 test('file names and abbreviations are not domains', () => {
@@ -73,7 +82,7 @@ test('From line with a phone or an email is not an SMS sender', () => {
 })
 
 test('a message without channels', () => {
-  assert.deepEqual(extract('Hi, how are you?'), { senders: [], domains: [], emails: [], phones: [], ibans: [], addresses: [], written: {}, asks: [] })
+  assert.deepEqual(extract('Hi, how are you?'), { senders: [], links: [], domains: [], emails: [], phones: [], ibans: [], addresses: [], written: {}, asks: [] })
 })
 
 test('crypto addresses: found, lowercased, remembered as written, not read as phone or IBAN', () => {
@@ -92,7 +101,7 @@ test('too short or too long hex strings are not addresses', () => {
 test('each channel remembers how it was written', () => {
   const r = extract('Call 020 7946 0999 or visit https://Login.DemoBank.example/x and pay GB62 DEMO 0000 0012 3456 78.')
   assert.equal(r.written['02079460999'], '020 7946 0999')
-  assert.equal(r.written['login.demobank.example'], 'Login.DemoBank.example')
+  assert.equal(r.written['https://login.demobank.example/x'], 'https://Login.DemoBank.example/x')
   assert.equal(r.written['GB62DEMO00000012345678'], 'GB62 DEMO 0000 0012 3456 78')
 })
 

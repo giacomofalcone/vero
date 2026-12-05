@@ -1,6 +1,6 @@
 // The verdict: compare the channels in a message with an organization's ENS records.
 // Plain deterministic code decides (rules in CLAUDE.md §2 and §5); an LLM never can.
-import { extract, normalizeHost, normalizePhone, normalizeIban, isValidIban, findAsks } from './extract.js'
+import { extract, normalizeHost, normalizeLink, linkHost, normalizePhone, normalizeIban, isValidIban, findAsks } from './extract.js'
 
 // The ENS name whose `verified-orgs` record lists the organizations Vero trusts.
 export const REGISTRY = 'vero.eth'
@@ -9,9 +9,9 @@ export const REGISTRY = 'vero.eth'
 export const VERDICT_LABELS = { official: '🟢 Official channels', 'not-official': '🔴 Not official', caution: '🟡 Caution' }
 const RANK = { official: 0, caution: 1, 'not-official': 2 } // higher = more alarming
 
-export const CHANNEL_LABELS = { sms: 'SMS sender', domain: 'website', email: 'email address', phone: 'phone number', iban: 'IBAN', address: 'crypto address' }
+export const CHANNEL_LABELS = { sms: 'SMS sender', link: 'link', domain: 'website', email: 'email address', phone: 'phone number', iban: 'IBAN', address: 'crypto address' }
 // Channel kinds: key in the channels object -> type.
-const KINDS = { senders: 'sms', domains: 'domain', emails: 'email', phones: 'phone', ibans: 'iban', addresses: 'address' }
+const KINDS = { senders: 'sms', links: 'link', domains: 'domain', emails: 'email', phones: 'phone', ibans: 'iban', addresses: 'address' }
 const KEY_OF = Object.fromEntries(Object.entries(KINDS).map(([key, type]) => [type, key]))
 const ADDRESS = /^0x[0-9a-f]{40}$/i
 
@@ -65,10 +65,24 @@ export const displayPhone = (value) => {
   return (normalized && formatPhone(normalized)) || value
 }
 
+// The organization's official AI agents, from its ENSIP-26 records `agent-endpoint[<protocol>]`:
+// [{ protocol: 'MCP', url: 'https://demobank.agents.example/mcp' }] (url as written in the record).
+export function agentEndpoints(records) {
+  return Object.entries(records)
+    .filter(([key, value]) => key.startsWith('agent-endpoint[') && value.trim())
+    .map(([key, value]) => ({ protocol: key.slice('agent-endpoint['.length, -1).toUpperCase(), url: value.trim() }))
+}
+
+// The agent endpoint identical to this (normalized) link, or undefined.
+const matchingAgent = (link, records) => agentEndpoints(records).find(({ url }) => normalizeLink(url) === link)
+
 // Is this (normalized) channel one of the organization's official ones?
+// A link is official on an official domain (subdomains included), or anywhere if it is
+// identical to one of its agent endpoints (agents often run on shared platforms).
 export function isOfficial(type, value, records) {
   switch (type) {
     case 'sms': return list(records.sms).some((o) => compact(o) === compact(value))
+    case 'link': return isOfficial('domain', linkHost(value), records) || Boolean(matchingAgent(value, records))
     case 'domain': return list(records.domains).some((d) => { const h = normalizeHost(d); return Boolean(h) && domainMatches(value, h) })
     case 'email': return isOfficial('domain', value.split('@')[1], records)
     case 'phone': return list(records.phone).some((p) => { const n = normalizePhone(p); return Boolean(n) && phoneMatches(value, n) })
@@ -108,6 +122,15 @@ export function findOrg(text, channels, orgs) {
   return findOrgByChannels(channels, orgs)
 }
 
+// The organization a caller names (e.g. the MCP tool's `organization`): exactly its display name
+// or one of its SMS senders, ignoring case, spaces and punctuation. "Demo Bank Ltd." is not "Demo Bank".
+export function findClaimedOrg(claim, orgs) {
+  const wanted = compact(claim)
+  const org = wanted && orgs.find(({ records }) =>
+    compact(records.display || '') === wanted || list(records.sms).some((s) => compact(s) === wanted))
+  return org ? { ...org, via: 'name' } : null
+}
+
 export function findOrgByChannels(channels, orgs) {
   const all = channelList(channels)
   let best = null
@@ -145,7 +168,9 @@ export function verify({ channels, asks = [], org, verified = [] }) {
   const reasons = []
   if (org.via === 'channel') reasons.push(`Identified by its channels as ${name} (${org.name}).`)
   for (const c of checks) {
-    reasons.push(c.ok ? `The ${c.label} ${c.shown} is official.` : `The ${c.label} ${c.shown} is not in ${name}'s official records.`)
+    const agent = c.type === 'link' && matchingAgent(c.value, r)
+    if (agent) reasons.push(`The link ${c.shown} is ${name}'s official AI agent endpoint (${agent.protocol}).`)
+    else reasons.push(c.ok ? `The ${c.label} ${c.shown} is official.` : `The ${c.label} ${c.shown} is not in ${name}'s official records.`)
   }
   for (const ask of forbidden) reasons.push(`${name} never asks for ${askText(ask)}, but this message does.`)
   if (!isVerified) reasons.push(`${org.name} is not in Vero's list of verified organizations.`)
@@ -170,8 +195,11 @@ function deobfuscate(s) {
 
 // Channels found by the LLM count only if they literally appear in the message,
 // and only after the same normalization and validation as the code's own channels.
-export function acceptLlmChannels(text, llmChannels) {
-  const found = { domains: [], emails: [], phones: [], ibans: [], addresses: [], written: {} }
+// A "domain" with a scheme is a link, as in extract(). A host that is the host of a link
+// (the code's or the LLM's) is not a website of its own: otherwise the shared platform
+// hosting an official agent endpoint would turn it red.
+export function acceptLlmChannels(text, llmChannels, codeLinks = []) {
+  const found = { links: [], domains: [], emails: [], phones: [], ibans: [], addresses: [], written: {} }
   const add = (key, value, asWritten) => {
     found[key].push(value)
     found.written[value] ??= asWritten.trim()
@@ -179,8 +207,11 @@ export function acceptLlmChannels(text, llmChannels) {
   for (const { type, asWritten } of llmChannels) {
     if (!asWritten || !text.includes(asWritten)) continue
     const value = deobfuscate(asWritten)
-    if (type === 'domain') {
-      const host = normalizeHost(value.replace(/^https?:\/\//i, '').split(/[/?#]/)[0])
+    if (type === 'domain' && /^https?:\/\//i.test(value)) {
+      const link = normalizeLink(value)
+      if (link) add('links', link, asWritten)
+    } else if (type === 'domain') {
+      const host = normalizeHost(value.split(/[/?#]/)[0])
       if (host) add('domains', host, asWritten)
     } else if (type === 'email' && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value)) {
       add('emails', value.toLowerCase(), asWritten)
@@ -194,6 +225,8 @@ export function acceptLlmChannels(text, llmChannels) {
       add('addresses', value.toLowerCase(), asWritten)
     }
   }
+  const linkHosts = [...codeLinks, ...found.links].map(linkHost)
+  found.domains = found.domains.filter((host) => !linkHosts.includes(host))
   return found
 }
 
@@ -203,9 +236,10 @@ export function acceptLlmChannels(text, llmChannels) {
 // Red flags become extra warnings and never change the color.
 export function addLlmFindings({ text, channels, asks, org, orgs, verified, understanding }) {
   const base = verify({ channels, asks, org, verified })
-  const extra = acceptLlmChannels(text, understanding.channels)
+  const extra = acceptLlmChannels(text, understanding.channels, channels.links)
   const mergedChannels = {
     senders: channels.senders,
+    links: union(channels.links || [], extra.links),
     domains: union(channels.domains, extra.domains),
     emails: union(channels.emails, extra.emails),
     phones: union(channels.phones, extra.phones),
@@ -231,8 +265,13 @@ export function addLlmFindings({ text, channels, asks, org, orgs, verified, unde
 // The LLM may only use facts from the message and the ENS records. Every channel written in its
 // explanation must be one of the message's channels or an official channel of the organization;
 // anything else was invented, and the explanation must be dropped.
+// Naming just the host of a link (from the message or an official agent endpoint) is grounded too.
 export function isGrounded(explanation, messageChannels, records) {
   const { asks, written, ...found } = extract(explanation)
+  const agentLinks = records ? agentEndpoints(records).map(({ url }) => normalizeLink(url)).filter(Boolean) : []
+  const linkHosts = [...(messageChannels.links || []), ...agentLinks].map(linkHost)
   return channelList(found).every(({ type, value }) =>
-    (messageChannels[KEY_OF[type]] || []).includes(value) || (Boolean(records) && isOfficial(type, value, records)))
+    (messageChannels[KEY_OF[type]] || []).includes(value) ||
+    (type === 'domain' && linkHosts.includes(value)) ||
+    (Boolean(records) && isOfficial(type, value, records)))
 }

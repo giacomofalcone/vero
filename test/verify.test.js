@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { extract } from '../src/extract.js'
-import { verify, findOrg, domainMatches, phoneMatches, addLlmFindings, isGrounded, formatPhone, displayPhone, VERDICT_LABELS } from '../src/verify.js'
+import { verify, findOrg, findClaimedOrg, domainMatches, phoneMatches, addLlmFindings, isGrounded, formatPhone, displayPhone, VERDICT_LABELS } from '../src/verify.js'
 
 // Same values as demobank.eth on Sepolia (the app itself always reads them live).
 const DEMOBANK = {
@@ -13,6 +13,7 @@ const DEMOBANK = {
     sms: 'DemoBank',
     iban: 'GB62DEMO00000012345678',
     'never-asks': 'password, pin, otp, remote-access, crypto',
+    'agent-endpoint[mcp]': 'https://demobank.agents.example/mcp',
   },
 }
 
@@ -167,10 +168,10 @@ test('the SMS sender is called "SMS sender"', () => {
   assert.equal(r.reasons[0], 'The SMS sender DemoBank is official.')
 })
 
-test('lookalike unicode domain is shown with its punycode form', () => {
+test('lookalike unicode link is shown with its punycode form', () => {
   const r = check('Demo Bank: log in at https://dеmobank.example') // Cyrillic "е"
   assert.equal(r.verdict, 'not-official')
-  assert.match(r.checks[0].shown, /^dеmobank\.example \(xn--.+\)$/)
+  assert.match(r.checks[0].shown, /^https:\/\/dеmobank\.example \(https:\/\/xn--.+\)$/)
 })
 
 test('real message from official channels', () => {
@@ -285,6 +286,81 @@ test('red flags are added as warnings without changing the color', () => {
   const r = checkWithLlm('From: DemoBank\nSee https://demobank.example today', { redFlags: ['urgent deadline'] })
   assert.equal(r.verdict, 'official')
   assert.ok(r.reasons.includes('Warning sign: urgent deadline.'))
+})
+
+// --- The organization's official AI agent as a channel (agent-endpoint records) ---
+
+const AGENT = 'https://demobank.agents.example/mcp'
+
+test('link on an official domain -> green', () => {
+  const r = check('Demo Bank: log in at https://login.demobank.example/account?id=7')
+  assert.equal(r.verdict, 'official')
+  assert.equal(r.reasons[0], 'The link https://login.demobank.example/account?id=7 is official.')
+})
+
+test("link identical to the organization's agent endpoint -> green, even on a shared platform", () => {
+  const r = check(`Demo Bank: talk to our assistant at ${AGENT}`)
+  assert.equal(r.verdict, 'official')
+  assert.deepEqual(r.checks.map((c) => [c.type, c.value, c.ok]), [['link', AGENT, true]])
+  assert.equal(r.reasons[0], `The link ${AGENT} is Demo Bank's official AI agent endpoint (MCP).`)
+  assert.equal(check('Demo Bank: HTTPS://DemoBank.Agents.Example/mcp/').verdict, 'official') // same link, normalized
+})
+
+test('same platform, different path or lookalike host -> red', () => {
+  assert.equal(check('Demo Bank: https://demobank.agents.example/mcp-v2').verdict, 'not-official')
+  assert.equal(check('Demo Bank: https://demobank-support.agents.example/mcp').verdict, 'not-official')
+  assert.equal(check('Demo Bank: demobank.agents.example').verdict, 'not-official') // the platform host alone is not official
+})
+
+test('an agent endpoint alone identifies the organization', () => {
+  const r = lookup(AGENT)
+  assert.equal(r.org, 'demobank.eth') // "demobank" is in the URL, so it is found by name
+  assert.equal(r.verdict, 'official')
+  // An endpoint without the name in it: found by reverse lookup on the agent-endpoint record.
+  const post = { ...DEMOPOST, records: { ...DEMOPOST.records, 'agent-endpoint[a2a]': 'https://agents.example/p/7f3a' } }
+  const viaChannel = check('https://agents.example/p/7f3a', ALL, [DEMOBANK, post, DEMOEXCHANGE])
+  assert.equal(viaChannel.org, 'demopost.eth')
+  assert.equal(viaChannel.via, 'channel')
+  assert.equal(viaChannel.verdict, 'official')
+  assert.equal(viaChannel.reasons[1], "The link https://agents.example/p/7f3a is Demo Post's official AI agent endpoint (A2A).")
+})
+
+test('LLM path keeps the links: an official agent endpoint stays green', () => {
+  // Without links in the merged channels there would be nothing to check -> caution.
+  const r = checkWithLlm(`Demo Bank: ${AGENT}`, {})
+  assert.deepEqual(r.channels.links, [AGENT])
+  assert.equal(r.verdict, 'official')
+})
+
+test('LLM "domain" that is a link, or the host of a link, is not a separate website', () => {
+  const r = checkWithLlm(`Demo Bank: ${AGENT}`, {
+    channels: [{ type: 'domain', asWritten: 'demobank.agents.example' }, { type: 'domain', asWritten: AGENT }],
+  })
+  assert.deepEqual(r.channels.domains, [])
+  assert.deepEqual(r.channels.links, [AGENT])
+  assert.equal(r.verdict, 'official')
+})
+
+test('LLM finds an obfuscated link the code missed -> it is a link, and red', () => {
+  const r = checkWithLlm('Demo Bank: unlock your card at hxxps://dernobank[.]example/unlock', {
+    channels: [{ type: 'domain', asWritten: 'hxxps://dernobank[.]example/unlock' }],
+  })
+  assert.deepEqual(r.channels.links, ['https://dernobank.example/unlock'])
+  assert.equal(r.verdict, 'not-official')
+})
+
+test("explanation naming the host of a message link is grounded; another host is not", () => {
+  const { asks, ...channels } = extract(`Demo Bank: ${AGENT}`)
+  assert.ok(isGrounded("This uses Demo Bank's official AI agent on demobank.agents.example.", channels, DEMOBANK.records))
+  assert.ok(isGrounded(`Demo Bank's official agent is ${AGENT}.`, channels, DEMOBANK.records))
+  assert.ok(!isGrounded('Use demobank-help.agents.example instead.', channels, DEMOBANK.records))
+})
+
+test('a claimed name must match exactly', () => {
+  assert.equal(findClaimedOrg('Demo Bank', EXCHANGES).name, 'demobank.eth')
+  assert.equal(findClaimedOrg('demobank', EXCHANGES).name, 'demobank.eth') // SMS sender
+  assert.equal(findClaimedOrg('Demo Bank Ltd.', EXCHANGES), null)
+  assert.equal(findClaimedOrg('', EXCHANGES), null)
 })
 
 test('phone numbers are formatted for display only', () => {

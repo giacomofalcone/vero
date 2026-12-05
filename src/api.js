@@ -4,7 +4,7 @@ import { client } from './ens.js'
 import { ORGS_NET, IDENTITY_NET } from './network.js'
 import { checkMessage } from './check.js'
 import { llmAvailable } from './llm.js'
-import { list, askText, displayPhone } from './verify.js'
+import { list, askText, displayPhone, agentEndpoints } from './verify.js'
 import { LIMITS, countCheck, takeLlmBudget } from './limits.js'
 import { createStore } from './store.js'
 
@@ -108,6 +108,7 @@ export function officialChannels(records) {
     ['SMS sender', list(records.sms).join(', ')],
     ['IBAN', list(records.iban).map(groupIban).join(', ')],
     ['Crypto deposit', list(records['deposit-address']).join(', ')],
+    ...agentEndpoints(records).map(({ protocol, url }) => [`AI agent (${protocol})`, url]),
     ['Never asks for', list(records['never-asks']).map((t) => askText(t.toLowerCase())).join(', ')],
   ]
   return rows.filter(([, value]) => value).map(([label, value]) => ({ label, value }))

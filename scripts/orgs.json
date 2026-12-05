@@ -16,7 +16,9 @@
         "phone": "+442079460123",
         "sms": "DemoBank",
         "iban": "GB62DEMO00000012345678",
-        "never-asks": "password, pin, otp, remote-access, crypto"
+        "never-asks": "password, pin, otp, remote-access, crypto",
+        "agent-endpoint[mcp]": "https://demobank.agents.example/mcp",
+        "agent-context": "Official customer service AI agent of Demo Bank. Fictional, for the Vero demo on Sepolia testnet: this endpoint does not really exist."
       }
     },
     {
