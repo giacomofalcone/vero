@@ -105,7 +105,7 @@ export async function explain(message, result, language, officialContacts) {
   const facts = {
     verdict: result.verdict,
     organization: result.orgDisplay,
-    channels: result.checks.map((c) => ({ type: c.label, as_written: c.shown, official: c.ok })),
+    channels: result.checks.map((c) => ({ type: c.label, as_written: c.shown, official: c.ok && !c.recent })),
     reasons: result.reasons,
     never_asks: result.reminder,
     official_contacts: officialContacts,

@@ -20,6 +20,69 @@ const compact = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
 const union = (a, b) => [...new Set([...a, ...b])]
 const channelList = (channels) => Object.entries(KINDS).flatMap(([key, type]) => (channels[key] || []).map((value) => ({ type, value })))
 
+// Cooling-off: anything not in the records COOLING_OFF_HOURS ago is not trusted yet (no exceptions).
+export const COOLING_OFF_HOURS = 24
+const COOLING_TEXT = `treated with caution for ${COOLING_OFF_HOURS} hours`
+
+// Record keys that hold channels: the channel type of their values and how to normalize one.
+// Other records (display, description, notice, agent-context...) are never channels.
+const RECORD_CHANNELS = {
+  domains: { type: 'domain', normalize: normalizeHost },
+  phone: { type: 'phone', normalize: normalizePhone },
+  sms: { type: 'sms', normalize: (s) => s },
+  iban: { type: 'iban', normalize: normalizeIban },
+  'deposit-address': { type: 'address', normalize: (s) => s.toLowerCase() },
+}
+const recordChannel = (key) => RECORD_CHANNELS[key] || (key.startsWith('agent-endpoint[') ? { type: 'link', normalize: normalizeLink } : null)
+// Keys whose changes matter for the verdict (cooling-off): channels and never-asks.
+export const isChannelKey = (key) => key === 'never-asks' || Boolean(recordChannel(key))
+
+// "12 minutes ago", "5 hours ago", "1 day ago"; "just now" under a minute or when unknown.
+export function ago(seconds) {
+  if (seconds == null || seconds < 60) return 'just now'
+  const [n, unit] = seconds < 3600 ? [seconds / 60, 'minute'] : seconds < 86400 ? [seconds / 3600, 'hour'] : [seconds / 86400, 'day']
+  const count = Math.floor(n)
+  return `${count} ${unit}${count === 1 ? '' : 's'} ago`
+}
+
+// When a channel became official after the base, replaying the changes. null if unknown
+// (e.g. written seconds ago, not in the history read yet).
+function addedAt(type, value, { base, changes }) {
+  const state = { ...base }
+  for (const change of changes) {
+    state[change.key] = change.value
+    if (isOfficial(type, value, state)) return change.time
+  }
+  return null
+}
+
+const neverAsksOf = (...records) => union(...records.map((r) => list(r?.['never-asks']).map((s) => s.toLowerCase())))
+
+// The records as they may be shown as official (page, MCP tool, contacts for the LLM):
+// without the channels added during the cooling-off, and with never-asks entries removed during it
+// still listed. cooling = { base, changes, resolverSince } from src/history.js. Nothing is shown
+// as official (null) if the history is unknown or the name moved to a new resolver recently
+// (a resolver can be prepared in advance, with a history of its own).
+export function trustedRecords(records, cooling) {
+  if (!records || !cooling || cooling.resolverSince != null) return null
+  const trusted = {}
+  for (const [key, value] of Object.entries(records)) {
+    const channel = recordChannel(key)
+    if (!channel) {
+      trusted[key] = value
+      continue
+    }
+    const kept = list(value).filter((item) => {
+      const normalized = channel.normalize(item)
+      return Boolean(normalized) && isOfficial(channel.type, normalized, cooling.base)
+    })
+    if (kept.length > 0) trusted[key] = kept.join(', ')
+  }
+  const neverAsks = neverAsksOf(records, cooling.base)
+  if (neverAsks.length > 0) trusted['never-asks'] = neverAsks.join(', ')
+  return trusted
+}
+
 // never-asks tokens in plain words.
 const NEVER_ASKS_TEXT = {
   password: 'your password',
@@ -112,13 +175,14 @@ function shownValue(written, value, type) {
 // Which organization the message is about. orgs = [{ name, records }].
 // 1. The one it claims to be: its name in the text, or its SMS sender.
 // 2. Otherwise (reverse lookup): the one owning most of the message's channels.
-// Returns { name, records, via: 'name' | 'channel' } or null.
+// Returns { name, records, via: 'name' | 'channel', matched? } or null.
+// matched (via 'name'): 'sms' if one of its SMS senders matched, else 'display' (its name in the text).
 export function findOrg(text, channels, orgs) {
   const words = compact(text)
+  const bySender = (records) => channels.senders.some((s) => isOfficial('sms', s, records))
   const claimed = orgs.find(({ records }) =>
-    (records.display && words.includes(compact(records.display))) ||
-    channels.senders.some((s) => isOfficial('sms', s, records)))
-  if (claimed) return { ...claimed, via: 'name' }
+    (records.display && words.includes(compact(records.display))) || bySender(records))
+  if (claimed) return { ...claimed, via: 'name', matched: bySender(claimed.records) ? 'sms' : 'display' }
   return findOrgByChannels(channels, orgs)
 }
 
@@ -126,9 +190,9 @@ export function findOrg(text, channels, orgs) {
 // or one of its SMS senders, ignoring case, spaces and punctuation. "Demo Bank Ltd." is not "Demo Bank".
 export function findClaimedOrg(claim, orgs) {
   const wanted = compact(claim)
-  const org = wanted && orgs.find(({ records }) =>
-    compact(records.display || '') === wanted || list(records.sms).some((s) => compact(s) === wanted))
-  return org ? { ...org, via: 'name' } : null
+  const bySender = (records) => list(records.sms).some((s) => compact(s) === wanted)
+  const org = wanted && orgs.find(({ records }) => compact(records.display || '') === wanted || bySender(records))
+  return org ? { ...org, via: 'name', matched: bySender(org.records) ? 'sms' : 'display' } : null
 }
 
 export function findOrgByChannels(channels, orgs) {
@@ -142,8 +206,12 @@ export function findOrgByChannels(channels, orgs) {
   return best ? { ...best, via: 'channel' } : null
 }
 
-// org = { name, records, via } or null; verified = ENS names in `verified-orgs`.
-export function verify({ channels, asks = [], org, verified = [] }) {
+// org = { name, records, via, matched } or null; verified = ENS names in `verified-orgs` (since before the cooling-off).
+// history (cooling-off, built by src/check.js; left out only by tests of other rules):
+//   { now, unavailable, orgsAddedAt: { name: time }, records: { name: { base, changes, resolverSince } | null } }
+//   unavailable: the verified-orgs history couldn't be read; records[name] null: that org's couldn't.
+//   orgsAddedAt: organizations added to verified-orgs during the cooling-off (not in `verified`).
+export function verify({ channels, asks = [], org, verified = [], history = null }) {
   const all = channelList(channels)
   if (!org) {
     const shown = all.map(({ type, value }) => shownValue(channels.written, value, type))
@@ -153,35 +221,63 @@ export function verify({ channels, asks = [], org, verified = [] }) {
           `Not an official channel of any organization Vero can check: ${shown.join(', ')}.`,
           'This is not proof of a scam: Vero can only check organizations that publish their official channels in ENS.',
         ]
-    return { verdict: 'caution', org: null, orgDisplay: null, via: null, checks: [], forbidden: [], reminder: null, reasons }
+    return { verdict: 'caution', org: null, orgDisplay: null, via: null, checks: [], forbidden: [], reminder: null, reasons, cautions: reasons }
   }
 
   const r = org.records
   const name = r.display || org.name
-  const checks = all.map(({ type, value }) => ({
-    type, label: CHANNEL_LABELS[type], value, shown: shownValue(channels.written, value, type), ok: isOfficial(type, value, r),
-  }))
-  const neverAsks = list(r['never-asks']).map((s) => s.toLowerCase())
+  const cooling = history?.records?.[org.name] ?? null
+  const historyUnknown = Boolean(history) && (history.unavailable || !cooling)
+  const checks = all.map(({ type, value }) => {
+    const ok = isOfficial(type, value, r)
+    // New: official now, but not in the base records (cooling-off).
+    const recent = ok && Boolean(cooling) && !isOfficial(type, value, cooling.base)
+    const added = recent ? addedAt(type, value, cooling) : null
+    return { type, label: CHANNEL_LABELS[type], value, shown: shownValue(channels.written, value, type), ok, recent, addedAt: added }
+  })
+  // A never-asks entry removed during the cooling-off still counts.
+  const neverAsks = neverAsksOf(r, cooling?.base)
   const forbidden = asks.filter((ask) => neverAsks.includes(ask))
   const isVerified = verified.includes(org.name)
+  const listedAt = history?.orgsAddedAt && org.name in history.orgsAddedAt ? history.orgsAddedAt[org.name] : undefined
+  const since = (time) => ago(time == null ? null : history.now - time)
 
   const reasons = []
+  const cautions = [] // the reasons that make it caution
   if (org.via === 'channel') reasons.push(`Identified by its channels as ${name} (${org.name}).`)
   for (const c of checks) {
     const agent = c.type === 'link' && matchingAgent(c.value, r)
-    if (agent) reasons.push(`The link ${c.shown} is ${name}'s official AI agent endpoint (${agent.protocol}).`)
+    if (c.recent) {
+      const what = agent ? `AI agent endpoint (${agent.protocol})` : c.label
+      cautions.push(`The ${what} ${c.shown} was added to ${name}'s records ${since(c.addedAt)}. New official channels are ${COOLING_TEXT}.`)
+      reasons.push(cautions.at(-1))
+    } else if (agent) reasons.push(`The link ${c.shown} is ${name}'s official AI agent endpoint (${agent.protocol}).`)
     else reasons.push(c.ok ? `The ${c.label} ${c.shown} is official.` : `The ${c.label} ${c.shown} is not in ${name}'s official records.`)
   }
   for (const ask of forbidden) reasons.push(`${name} never asks for ${askText(ask)}, but this message does.`)
-  if (!isVerified) reasons.push(`${org.name} is not in Vero's list of verified organizations.`)
-  if (checks.length === 0) reasons.push('No phone number, link, email, IBAN, crypto address or sender to check.')
+  // Recognized by a name it didn't have before the cooling-off.
+  if (cooling && org.matched === 'display' && compact(cooling.base.display || '') !== compact(r.display || '')) {
+    const set = cooling.changes.filter((c) => c.key === 'display').at(-1)?.time
+    cautions.push(`The name "${r.display}" was added to ${org.name}'s records ${since(set)}. New names are ${COOLING_TEXT}.`)
+  }
+  if (cooling?.resolverSince != null) {
+    cautions.push(`${org.name}'s records are on a resolver set ${since(cooling.resolverSince)}. Records on a new resolver are ${COOLING_TEXT}.`)
+  }
+  if (!isVerified) {
+    cautions.push(listedAt !== undefined
+      ? `${org.name} was added to Vero's list of verified organizations ${since(listedAt)}. New organizations are ${COOLING_TEXT}.`
+      : `${org.name} is not in Vero's list of verified organizations.`)
+  }
+  if (checks.length === 0) cautions.push('No phone number, link, email, IBAN, crypto address or sender to check.')
+  if (historyUnknown) cautions.push("Vero couldn't read the history of these records right now.")
+  reasons.push(...cautions.filter((c) => !reasons.includes(c)))
 
   let verdict = 'official'
   if (checks.some((c) => !c.ok) || forbidden.length > 0) verdict = 'not-official'
-  else if (!isVerified || checks.length === 0) verdict = 'caution'
+  else if (cautions.length > 0) verdict = 'caution'
   return {
     verdict, org: org.name, orgDisplay: name, via: org.via || 'name', checks, forbidden,
-    reminder: neverAsksReminder(name, neverAsks), reasons,
+    reminder: neverAsksReminder(name, neverAsks), reasons, cautions,
   }
 }
 
@@ -234,8 +330,8 @@ export function acceptLlmChannels(text, llmChannels, codeLinks = []) {
 // are added to the code's, and the verdict is computed again by verify(). If that would be
 // more favorable than the code's own verdict, the code's result is kept unchanged.
 // Red flags become extra warnings and never change the color.
-export function addLlmFindings({ text, channels, asks, org, orgs, verified, understanding }) {
-  const base = verify({ channels, asks, org, verified })
+export function addLlmFindings({ text, channels, asks, org, orgs, verified, understanding, history = null }) {
+  const base = verify({ channels, asks, org, verified, history })
   const extra = acceptLlmChannels(text, understanding.channels, channels.links)
   const mergedChannels = {
     senders: channels.senders,
@@ -250,8 +346,8 @@ export function addLlmFindings({ text, channels, asks, org, orgs, verified, unde
   const mergedAsks = union(asks, understanding.asks)
   const claimed = compact(understanding.claimedSender)
   const claimedOrg = claimed && orgs.find(({ records }) => records.display && claimed.includes(compact(records.display)))
-  const mergedOrg = org || (claimedOrg && { ...claimedOrg, via: 'name' }) || findOrg(text, mergedChannels, orgs)
-  const merged = verify({ channels: mergedChannels, asks: mergedAsks, org: mergedOrg, verified })
+  const mergedOrg = org || (claimedOrg && { ...claimedOrg, via: 'name', matched: 'display' }) || findOrg(text, mergedChannels, orgs)
+  const merged = verify({ channels: mergedChannels, asks: mergedAsks, org: mergedOrg, verified, history })
 
   const chosen = RANK[merged.verdict] >= RANK[base.verdict]
     ? { ...merged, channels: mergedChannels, asks: mergedAsks }

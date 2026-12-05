@@ -55,7 +55,7 @@ test('not official: checks, forbidden requests and where to find the real record
   const output = toolOutput(result, '0x0000000000000000000000000000000000000001')
   assert.equal(output.verdict, 'not-official')
   assert.deepEqual(output.organization, { ens: 'demobank.eth', name: 'Demo Bank', verified: true, identifiedBy: 'name' })
-  assert.deepEqual(output.checks, [{ type: 'phone', value: '02079460999', official: false }])
+  assert.deepEqual(output.checks, [{ type: 'phone', value: '02079460999', official: false, recentlyAdded: false }])
   assert.deepEqual(output.forbiddenRequests, ['one-time codes'])
   assert.equal(output.summary, "This message doesn't use Demo Bank's official channels. Don't reply, call or click anything in it.")
   assert.deepEqual(output.officialChannels[1], { label: 'Phone', value: '+44 20 7946 0123' })
@@ -67,7 +67,7 @@ test('official channel found by reverse lookup', () => {
   const output = toolOutput(codeOnly('GB62 DEMO 0000 0012 3456 78'))
   assert.equal(output.verdict, 'official')
   assert.equal(output.organization.identifiedBy, 'channel')
-  assert.deepEqual(output.checks, [{ type: 'iban', value: 'GB62DEMO00000012345678', official: true }])
+  assert.deepEqual(output.checks, [{ type: 'iban', value: 'GB62DEMO00000012345678', official: true, recentlyAdded: false }])
 })
 
 test('no organization: caution, no official channels, no records link', () => {

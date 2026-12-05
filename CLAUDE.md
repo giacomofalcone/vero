@@ -21,7 +21,7 @@ Guidance for Claude Code in this repository. Read all of it before doing anythin
 **Solution.**
 1. **Organizations publish their official channels in their own ENS name**, as text records: phone numbers, SMS sender IDs, web and email domains, IBANs, social handles, their official AI agents, and a "we will never ask you for…" list.
 2. **Per-record delegation.** With ENSv2 Enhanced Access Control, the organization can let a team — or its own AI agent — edit only specific records (e.g. phone numbers) and never the IBAN. The blockchain enforces it.
-3. **Public history.** Every change is public and timestamped. A record changed very recently (e.g. IBAN changed less than 48 hours ago) is treated with caution ("cooling-off"): even if the organization's key is stolen, Vero warns.
+3. **Public history.** Every change is public and timestamped. A record changed very recently (e.g. IBAN changed less than 24 hours ago) is treated with caution ("cooling-off"): even if the organization's key is stolen, Vero warns.
 4. **The Vero agent.** A person pastes or forwards a suspicious message. An LLM understands it (who claims to be the sender, what is being asked). Deterministic code compares every channel in the message with the on-chain records. The LLM explains the verdict in plain language, in the language of the message.
 5. **Agents verify agents.** Before an AI agent talks to or pays another agent or organization, it asks Vero (MCP tool) whether that endpoint or IBAN is official. Vero itself is discoverable through its ENS name, `verocheck.eth` on mainnet.
 
@@ -83,7 +83,8 @@ Links: [ENSIP-25](https://docs.ens.domains/ensip/25) · [ENSIP-26](https://docs.
 ### Planned structure (grows brick by brick — don't create files before they're needed)
 
 ```
-src/ens.js       read records and their history from ENS
+src/ens.js       read records from ENS
+src/history.js   records and resolver history (events, cached) and the 24-hour base for cooling-off
 src/extract.js   find phones, links/domains, emails, IBANs, SMS senders in a text
 src/verify.js    deterministic comparison → verdict
 src/llm.js       LLM: understand the message, explain the verdict
@@ -123,7 +124,20 @@ Use standard keys where they exist (ENSIP-5 global keys, ENSIP-26 for agents). O
 ### Verdict rules (deterministic, `src/verify.js`)
 
 - 🔴 **Not official**: any channel in the message (domain, email, phone, IBAN, crypto address, SMS sender, agent endpoint) is not in the organization's records, or the message asks for something in `never-asks`.
-- 🟡 **Caution**: the organization is not in `verified-orgs`; or no checkable channel was found; or a matching record changed less than 48 hours ago (cooling-off, from `TextUpdated` events); or no organization can be identified and the channels belong to none of them: "Not an official channel of any organization Vero can check", which is not proof of a scam.
+- 🟡 **Caution**: the organization is not in `verified-orgs`; or no checkable channel was found; or a channel is new (cooling-off, below); or the history can't be read ("Vero couldn't read the history of these records right now", never 🟢); or no organization can be identified and the channels belong to none of them: "Not an official channel of any organization Vero can check", which is not proof of a scam.
+- **Cooling-off: one rule, 24 hours, no exceptions** (`COOLING_OFF_HOURS` in `src/verify.js`, the only place; `src/history.js` reads, `src/verify.js` decides). Base = per key, the last value written before 24 hours ago; nothing written before then = empty base. No exception for first writes, new keys or new names: a first write can't be told apart from an attacker's (new key, old logs lost, new resolver).
+  - A channel is new if it is official with the current records but not with the base (same `isOfficial`, so subdomains, phones, agent endpoints work as always): 🟡 "The IBAN … was added to Demo Bank's records 12 minutes ago. New official channels are treated with caution for 24 hours." 🔴 always wins.
+  - `verified-orgs`: an organization not in the list 24 hours ago is not verified yet (🟡, with reason).
+  - `never-asks` = union of base and current (removing "otp" with a stolen key doesn't help).
+  - `display`: an organization recognized by a display name that wasn't there 24 hours ago → 🟡 (recognized by its SMS sender instead: the sender is a channel and is checked as one).
+  - Resolver: set (registration or change, `ResolverUpdated` from the .eth registry) less than 24 hours ago → 🟡, and nothing shown as official (a resolver can be prepared in advance with a history of its own). Same for `vero.eth`: nobody verified.
+  - Completeness: for every key used (channels, `never-asks`, `display`, `verified-orgs`) the last value in the logs must be the live value, and the last resolver change the live resolver; otherwise 🟡 "Vero couldn't read the history of these records right now". Logs only from `logsRpc`, never from an RPC that silently drops old logs. With old logs lost the base is just emptier: at worst 🟡, never 🟢. Online, the newest blocks are cached up to 60 s, so right after a change the page can say "couldn't read the history" for up to a minute.
+  - New values are never shown as official: not in `officialChannels` (page, MCP), not in the LLM's contacts, not in the reminder. Records that aren't channels (`notice`, `description`, `agent-context`…) don't count.
+- **Known limits** (to say in Q&A):
+  1. A resolver prepared in advance with a fake history: covered, because the switch to it (`ResolverUpdated`) waits 24 hours like any other change. Only `<label>.eth` names are supported (the registry's events); any other name → 🟡 "couldn't read the history".
+  2. A name that expires and is re-registered by someone else: in production `verified-orgs` should bind the owner too, not just the name.
+  3. Vero's own key stolen: an organization added to `verified-orgs` passes after 24 hours.
+  4. A legitimate change waits 24 hours too: an organization publishes a new channel a day before using it.
 - **Which organization.** First the one the message claims to be (its name or SMS sender). If none, reverse lookup: the verified organization owning most of the message's channels ("Identified by its channels as …"). A bare channel (a number, an IBAN, a link, an email, a 0x address) works the same way.
 - 🟢 **Official**: at least one channel found, all of them match, nothing forbidden is asked, records are stable.
 - Domains are compared on the registrable domain: `login.demobank.example` ✅, `demobank-secure.example` ❌, `dernobank.example` ❌ (typosquatting: "rn" looks like "m"). Phones are normalized; IBANs have spaces removed and are uppercased; crypto addresses (`0x` + 40 hex) are compared case-insensitively with `deposit-address`.
@@ -142,7 +156,7 @@ Contract addresses (pinned in ens-cli; they match the docs — the ENSv2 repo he
 | PermissionedResolver implementation | `0x115eb53F0c60696633855F90b138178Fb40b2b2C` |
 | Universal Resolver | `0xeEeEEEeE14D718C2B47D9923Deab1335E144EeEe` |
 
-RPC: `https://ethereum-sepolia-rpc.publicnode.com` (override with `SEPOLIA_RPC`).
+RPC: `https://ethereum-sepolia-rpc.publicnode.com` (override with `SEPOLIA_RPC`). Event logs (history) from `https://sepolia.gateway.tenderly.co` (override with `SEPOLIA_LOGS_RPC`), never publicnode: its backends drop logs older than ~1.5 days at random ("pruned history unavailable"). Resolver changes: `ResolverUpdated(tokenId, resolver, sender)` from the .eth registry (`ethRegistry` in `src/network.js`: Sepolia `0xd4eb…8b4`, mainnet `0xf60a…5e2`, both seen on-chain), tokenId = labelhash with its last 4 bytes zeroed.
 
 **Networks**: `src/network.js` is the one place with chain, RPC, explorer, ENSv2 addresses and Vero's agent name per network. Two settings, each `sepolia` (default) or `mainnet`: `VERO_ORGS_NETWORK` (organizations and `verified-orgs`) and `VERO_IDENTITY_NETWORK` (Vero's agent name: `vero.eth` on Sepolia, `verocheck.eth` on mainnet). Mainnet RPC `https://ethereum-rpc.publicnode.com` (override with `MAINNET_RPC`). Setup scripts refuse to run on mainnet (wallets.json is testnet only).
 
@@ -170,19 +184,19 @@ How things work (all verified on Sepolia):
 - **Own resolver per owner**: deployed with the factory's `deployProxy(impl, salt, initData)`, where `salt = keccak256(abi.encode(keccak256("OwnedResolver"), owner, index))`. The address is predictable with CREATE2 (see `prova.mjs`). Init: `initialize([{ account: owner, roleBitmap: all roles }], [])`.
 - **Write**: `setText(dnsEncodedName, key, value)` on the resolver (name DNS-encoded with `packetToBytes`).
 - **Per-key delegation (EAC)**: `grantSetterRoles(encodeFunctionData(setText, ['0x', key, '']), account)` lets that account set only that key; other keys revert with `EACUnauthorizedAccountRoles`. The grant applies to every name served by that resolver instance, so each organization needs its own resolver (its own owner, or another salt index).
-- **History**: the resolver emits `TextUpdated` events; block timestamps say when each record changed. Query logs starting from the resolver's deployment block (public RPCs limit log ranges).
+- **History**: the resolver emits `TextUpdated(recordId, keyHash, key, value)`; block timestamps say when each record changed. One resolver can serve several names (the one of `vero.eth` also serves the Dec 3 test name): the deployed resolver links a name to its `recordId` with an event whose name isn't in the published source, selector `0x66fd1d4e…` (topics: recordId, namehash; data: DNS-encoded name). Logs are read from `historyFromBlock` (per network in `src/network.js`) in 10,000-block ranges.
 - ens-cli (experimental) can manage subregistries and subnames; we don't need subnames for now.
 
 ## Status (Dec 5)
 
-- Done: bricks 1–7 (incl. 5b, 5c) and 8 (8a MCP tool `verify_counterparty` at `/api/mcp`; 8b official agent endpoints as channels; 8c ENSIP-26 records written on `vero.eth`, `/api/agent`, `examples/payment-agent.js`). Live demo: https://vero-lilac.vercel.app (Vercel + Upstash Redis, auto-deploy from `main`; `/api/health` shows store and LLM status, never secrets). If Redis fails or its free quota runs out, memory counters take over. Local server listens on 127.0.0.1 (`HOST` to change).
+- Done: bricks 1–7 (incl. 5b, 5c), 8 (8a MCP tool `verify_counterparty` at `/api/mcp`; 8b official agent endpoints as channels; 8c ENSIP-26 records written on `vero.eth`, `/api/agent`, `examples/payment-agent.js`) and 9 (`demobank-agent` may set only `notice`, granted on Sepolia; `scripts/agent-notice.js`). Brick 10 written (cooling-off, `node cli.js <name> --history`, `scripts/attack-iban.js`): to be tried on Sepolia. Live demo: https://vero-lilac.vercel.app (Vercel + Upstash Redis, auto-deploy from `main`; `/api/health` shows store and LLM status, never secrets). If Redis fails or its free quota runs out, memory counters take over. Local server listens on 127.0.0.1 (`HOST` to change).
 - Note when the AI explanation is missing, by cause: minute limit ("try again in a minute"), daily limit per IP or global ("paused for today"), error or no AI ("not available right now"); always "The verdict isn't affected: it comes from the official records."
 - Page rules: minimal black and white, the only colors are the verdicts'; Geist; one text size (16px) and one line height for everything except the "vero" wordmark and the bottom line "Demo on Sepolia testnet · … · GitHub" (13px, #525252); hierarchy only through weight (600/700) and color (#0A0A0A, #525252, verdict colors). Text from the server is inserted as text, never HTML.
 - LLM rules: see §2 (only adds alarms; explanation uses only facts from the message and the records; "doesn't use X's official channels", never "not from X").
 - Mainnet: ENSv2 is live on mainnet since Oct 27, 2026. Decision (Dec 4): only Vero's agent name `verocheck.eth` goes on mainnet (registered for 12 months, ENSIP-26 records); organizations and `verified-orgs` stay on Sepolia.
 - Next, in order:
   1. Single text size: CSS updated, check it in the browser.
-  2. Brick 9 (Enhanced Access Control: Demo Bank's agent writes only `notice`), then brick 10.
+  2. Brick 10: run the attack and restore on Sepolia, check page and MCP online.
 - Mainnet preparation done (§6). To decide before registering `verocheck.eth`: how to handle its mainnet key and the real USDC.
 
 ## 7. The plan — bricks in order
@@ -208,7 +222,7 @@ Each brick is small, runnable, part of the final product, and gets 1 or 2 commit
    - 8b. The organization's official AI agent as a channel: an agent endpoint in the message must match `agent-endpoint[...]` exactly.
    - 8c. ENSIP-26 records on Vero's agent name pointing to the MCP endpoint (`verocheck.eth` on mainnet), a demo agent script that finds Vero by name and calls the tool, and the page's text taken from the configuration.
 9. Enhanced Access Control: Demo Bank's agent wallet can write only the `notice` record (ENSIP-5 key), not `phone` or `iban`. Show it working (a real transaction on `notice`) and failing: the IBAN attempt is shown as a simulation (no gas), reverting with `EACUnauthorizedAccountRoles`.
-10. History + cooling-off: show when each record changed; an IBAN changed less than 48 hours ago gives 🟡. Cooling-off applies only when an existing record changes value, never to its first write (the demo organizations were created on Dec 4, so their records must not trigger it). Cooling-off also applies to `verified-orgs`: an organization added to the list less than 48 hours ago gives 🟡, but not the organizations present since the list's first write. `notice` never triggers cooling-off: it is not a channel. Add a script that simulates an attack by changing the IBAN.
+10. History + cooling-off (one 24-hour rule, see §5): `node cli.js <name> --history` shows when each record and the resolver changed; a value added less than 24 hours ago gives 🟡. `notice` never triggers cooling-off: it is not a channel. `scripts/attack-iban.js` simulates a stolen key adding a fake IBAN (`--restore`, `--dry-run`).
 
 **Sunday Dec 6 — finish and submit (deadline 18:00 Rome)**
 
@@ -222,9 +236,14 @@ Priorities: bricks 1–7 are the minimum to submit. 8–10 make us competitive f
 
 1. Fake SMS: "Demo Bank: suspicious login on your account. Call us now on 020 7946 0999 and read us the one-time code we sent you." → 🔴 the number isn't official, and Demo Bank never asks for an OTP.
 2. Real message from an official channel → 🟢.
-3. Attack: Demo Bank's IBAN was changed 10 minutes ago → 🟡 cooling-off.
+3. Attack: Demo Bank's IBAN was changed 10 minutes ago → 🟡 cooling-off. Run `node scripts/attack-iban.js` shortly before recording and `node scripts/attack-iban.js --restore` right after.
 4. Agent to agent: a payment agent finds Vero through `verocheck.eth` and asks whether "Demo Bank's agent" endpoint or IBAN is official → it refuses the fake one.
 5. Enhanced Access Control: the bank's agent can update the `notice` record, but its IBAN change is rejected by the resolver (shown as a simulation, no gas: `EACUnauthorizedAccountRoles`).
+
+Timing (24-hour cooling-off, decided Dec 5):
+- The video uses **only Demo Bank**. Demo Post and Demo Exchange are 🟡 until Dec 5, 16:21 Rome (added to `verified-orgs` and given their resolvers and records on Dec 4 around 15:15–15:21 UTC).
+- Demo Bank's agent endpoint `agent-endpoint[mcp]` (written Dec 5, 11:20 UTC) is 🟡 until **Dec 6, 12:20 Rome**: record scene 4 after that.
+- The attack (scene 3): `node scripts/attack-iban.js` shortly before recording, `node scripts/attack-iban.js --restore` right after (within 24 hours, or the fake IBAN would count as official).
 
 ## 9. Safety rules
 

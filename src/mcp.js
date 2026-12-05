@@ -22,7 +22,7 @@ Call it BEFORE you pay, send personal data, credentials or codes, or trust an ag
 What to do with the verdict:
 - "official": every channel found is in the organization's official records and nothing it never asks for is requested. This says the channels are official, not that every request is legitimate.
 - "not-official": at least one channel is not in the records, or the request is something the organization never asks for. Do NOT proceed: don't pay, don't send data, don't follow the link. To reach the organization, use only "officialChannels".
-- "caution": Vero can't confirm it (organization not verified or unknown, or nothing checkable). Not proof of a scam, but don't treat it as official: ask a human or contact the organization through its official channels.
+- "caution": Vero can't confirm it (organization not verified or unknown, nothing checkable, or a channel added to the records less than 24 hours ago, or the organization's name, or its resolver: a stolen key could have added it). Not proof of a scam, but don't treat it as official: ask a human or contact the organization through its official channels.
 
 Read-only and deterministic (no AI). "reasons" explains every check.`
 
@@ -41,7 +41,12 @@ const OUTPUT = {
     verified: z.boolean().describe("Whether it is in Vero's on-chain list of verified organizations"),
     identifiedBy: z.enum(['name', 'channel']).describe('"name": the claimed organization; "channel": found from the channels'),
   }).nullable(),
-  checks: z.array(z.object({ type: z.string(), value: z.string(), official: z.boolean() })),
+  checks: z.array(z.object({
+    type: z.string(),
+    value: z.string(),
+    official: z.boolean(),
+    recentlyAdded: z.boolean().describe('In the records, but added less than 24 hours ago: not official yet (cooling-off)'),
+  })),
   forbiddenRequests: z.array(z.string()).describe('Things requested that the organization never asks for'),
   reasons: z.array(z.string()),
   summary: z.string(),
@@ -65,7 +70,7 @@ export function toolOutput(result, resolverAddress = null) {
     organization: result.org
       ? { ens: result.org, name: result.orgDisplay, verified: Boolean(result.orgVerified), identifiedBy: result.via }
       : null,
-    checks: result.checks.map(({ type, value, ok }) => ({ type, value, official: ok })),
+    checks: result.checks.map(({ type, value, ok, recent }) => ({ type, value, official: ok && !recent, recentlyAdded: Boolean(recent) })),
     forbiddenRequests: result.forbidden.map(askText),
     reasons: result.reasons,
     summary: summary(result),
@@ -87,7 +92,7 @@ export function createMcpServer(ip) {
     const limit = await countCheck(store, ip) // only tool calls count, not tools/list
     if (limit) return errorResult(LIMIT_TEXT[limit])
     try {
-      const result = await checkMessage(counterparty, { org: organization, useLlm: false })
+      const result = await checkMessage(counterparty, { org: organization, useLlm: false, store })
       const resolver = result.org ? await client.getEnsResolver({ name: result.org }) : null
       const output = toolOutput(result, resolver)
       return { structuredContent: output, content: [{ type: 'text', text: JSON.stringify(output) }] }

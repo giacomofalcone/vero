@@ -37,6 +37,7 @@ export async function handleCheck(request) {
       allowLlm: () => takeLlmBudget(store),
       cache: store,
       cacheSeconds: LIMITS.cacheSeconds,
+      store,
     })
     if (ipLimit && result.llm === 'off') result.llm = `limited-${ipLimit}`
     const resolver = result.org ? await client.getEnsResolver({ name: result.org }) : null
@@ -109,7 +110,7 @@ export function summary(result) {
       : `This message asks for something ${name} never asks for.`
     return `${first} ${advice}`
   }
-  return `Vero can't confirm this message. ${result.reasons.find((r) => !r.startsWith('Identified')) || ''}`.trim()
+  return `Vero can't confirm this message. ${result.cautions?.[0] || ''}`.trim()
 }
 
 const groupIban = (iban) => iban.replace(/\s/g, '').replace(/(.{4})(?=.)/g, '$1 ')

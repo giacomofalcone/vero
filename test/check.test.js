@@ -14,7 +14,14 @@ const RECORDS = {
   'demopost.eth': { display: 'Demo Post', domains: 'demopost.example', sms: 'DemoPost' },
 }
 const readRecords = async (name) => RECORDS[name] ?? {}
-const run = (text, org) => checkMessage(text, { org, useLlm: false, readRecords })
+// Every record written once, long ago, on a resolver set long ago: no cooling-off here (see history.test.js).
+const RESOLVER = '0x0000000000000000000000000000000000000001'
+const readHistory = async (name) => ({
+  resolver: RESOLVER,
+  resolvers: [{ resolver: RESOLVER, time: 0 }],
+  writes: Object.entries(RECORDS[name] ?? {}).map(([key, value]) => ({ key, value, time: 0 })),
+})
+const run = (text, org) => checkMessage(text, { org, useLlm: false, readRecords, readHistory })
 
 test('organization given by name: checked against that one only', async () => {
   const r = await run('https://demobank.example', 'Demo Post')
