@@ -1,5 +1,6 @@
 // The verdict: compare the channels in a message with an organization's ENS records.
 // Plain deterministic code decides (rules in CLAUDE.md §2 and §5); an LLM never can.
+import { domainToUnicode } from 'node:url'
 import { extract, normalizeHost, normalizeLink, linkHost, normalizePhone, normalizeIban, isValidIban, findAsks } from './extract.js'
 
 // The ENS name whose `verified-orgs` record lists the organizations Vero trusts.
@@ -174,16 +175,88 @@ function shownValue(written, value, type) {
 
 // Which organization the message is about. orgs = [{ name, records }].
 // 1. The one it claims to be: its name in the text, or its SMS sender.
-// 2. Otherwise (reverse lookup): the one owning most of the message's channels.
-// Returns { name, records, via: 'name' | 'channel', matched? } or null.
-// matched (via 'name'): 'sms' if one of its SMS senders matched, else 'display' (its name in the text).
+// 2. Otherwise, the one whose name it imitates ("DernoBank", "Dem0 Bank", "demobank-secure.example").
+// 3. Otherwise (reverse lookup): the one owning most of the message's channels.
+// Returns { name, records, via: 'name' | 'lookalike' | 'channel', matched? } or null.
+// matched (via 'name'): 'sms' if one of its SMS senders matched, else 'display' (its name in the text);
+// (via 'lookalike'): the imitating value as written.
 export function findOrg(text, channels, orgs) {
   const words = compact(text)
   const bySender = (records) => channels.senders.some((s) => isOfficial('sms', s, records))
   const claimed = orgs.find(({ records }) =>
     (records.display && words.includes(compact(records.display))) || bySender(records))
   if (claimed) return { ...claimed, via: 'name', matched: bySender(claimed.records) ? 'sms' : 'display' }
-  return findOrgByChannels(channels, orgs)
+  return findLookalikeOrg(text, channels, orgs) || findOrgByChannels(channels, orgs)
+}
+
+// Characters that look like Latin letters (Cyrillic, Greek) or are used for them (0 -> o, @ -> a).
+const LOOKALIKE_CHARS = {
+  а: 'a', в: 'b', е: 'e', ё: 'e', к: 'k', м: 'm', н: 'h', о: 'o', р: 'p', с: 'c', т: 't', у: 'y', х: 'x',
+  і: 'i', ї: 'i', ј: 'j', ѕ: 's', ԁ: 'd', һ: 'h', ӏ: 'l', ԛ: 'q', ԝ: 'w',
+  α: 'a', β: 'b', ε: 'e', η: 'n', ι: 'i', κ: 'k', ν: 'v', ο: 'o', ρ: 'p', τ: 't', υ: 'u', χ: 'x', ω: 'w',
+  0: 'o', 1: 'l', 3: 'e', 5: 's', '@': 'a', $: 's',
+}
+// For comparing only: "Dеm0 Bank" (Cyrillic е) -> "demobank", "DernoBank" -> "demobank".
+export function lookalikeForm(s) {
+  return [...s.normalize('NFKC').toLowerCase()].map((ch) => LOOKALIKE_CHARS[ch] || ch).join('')
+    .replaceAll('rn', 'm').replaceAll('vv', 'w')
+    .replace(/[^\p{L}\p{N}]/gu, '')
+}
+
+// Damerau-Levenshtein distance (optimal string alignment): edits, swaps of two neighbours included.
+export function editDistance(a, b) {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)])
+  for (let j = 1; j <= b.length; j++) d[0][j] = j
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost)
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1)
+    }
+  }
+  return d[a.length][b.length]
+}
+
+// Names shorter than this can't be imitated by one edit or by being contained (too many false alarms).
+const LOOKALIKE_MIN = 6
+
+// The hosts of the message's links, websites and emails, readable (punycode back to unicode),
+// with the way to tell whether each is one of an organization's official channels.
+function messageHosts(channels) {
+  return [
+    ...(channels.links || []).map((link) => ({ host: linkHost(link), official: (r) => isOfficial('link', link, r) })),
+    ...channels.domains.map((host) => ({ host, official: (r) => isOfficial('domain', host, r) })),
+    ...channels.emails.map((email) => ({ host: email.split('@')[1], official: (r) => isOfficial('email', email, r) })),
+  ].map(({ host, official }) => ({ host: domainToUnicode(host) || host, official }))
+}
+
+// The organization whose name (display or SMS sender) the message imitates, or null.
+// Candidates: SMS senders, every label of a host except the TLD, and in the text every word and
+// every pair of neighbouring words. A lookalike is not the real name, not an official channel, and:
+// (a) the same name once lookalike characters are replaced, or (b) one edit away from it, or
+// (c) senders and host labels only: contains it ("demobank-secure").
+export function findLookalikeOrg(text, channels, orgs) {
+  const words = text.split(/\s+/).map((w) => w.replace(/^[^\p{L}\p{N}@$]+|[^\p{L}\p{N}@$]+$/gu, '')).filter(Boolean)
+  const candidates = [
+    ...channels.senders.map((written) => ({ written, contains: true, official: (r) => isOfficial('sms', written, r) })),
+    ...messageHosts(channels).flatMap(({ host, official }) =>
+      host.split('.').slice(0, -1).map((written) => ({ written, contains: true, official }))),
+    ...words.flatMap((word, i) => [word, ...(i + 1 < words.length ? [`${word} ${words[i + 1]}`] : [])])
+      .map((written) => ({ written, contains: false, official: (r) => isOfficial('sms', written, r) })),
+  ]
+  for (const { written, contains, official } of candidates) {
+    const form = lookalikeForm(written)
+    if (!form) continue
+    for (const org of orgs) {
+      const names = [org.records.display, ...list(org.records.sms)].filter(Boolean)
+      if (names.some((n) => compact(n) === compact(written)) || official(org.records)) continue
+      const imitates = names.map(lookalikeForm).some((target) => target && (form === target ||
+        (target.length >= LOOKALIKE_MIN && Math.abs(form.length - target.length) <= 1 && editDistance(form, target) === 1) ||
+        (contains && target.length >= LOOKALIKE_MIN && form.includes(target))))
+      if (imitates) return { ...org, via: 'lookalike', matched: written }
+    }
+  }
+  return null
 }
 
 // The organization a caller names (e.g. the MCP tool's `organization`): exactly its display name
@@ -279,6 +352,10 @@ export function verify({ channels, asks = [], org, verified = [], history = null
   let verdict = 'official'
   if (checks.some((c) => !c.ok) || forbidden.length > 0) verdict = 'not-official'
   else if (cautions.length > 0) verdict = 'caution'
+  // Only as a warning: with all channels official (green) the name alone changes nothing.
+  if (org.via === 'lookalike' && verdict !== 'official') {
+    reasons.unshift(`"${org.matched}" looks like ${name}'s name but isn't it: a common trick in impersonation scams.`)
+  }
   return {
     verdict, org: org.name, orgDisplay: name, via: org.via || 'name', checks, forbidden,
     reminder: neverAsksReminder(name, neverAsks), reasons, cautions,

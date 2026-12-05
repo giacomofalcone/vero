@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { extract } from '../src/extract.js'
-import { verify, findOrg, findClaimedOrg, domainMatches, phoneMatches, addLlmFindings, isGrounded, formatPhone, displayPhone, VERDICT_LABELS } from '../src/verify.js'
+import { verify, findOrg, findClaimedOrg, lookalikeForm, editDistance, domainMatches, phoneMatches, addLlmFindings, isGrounded, formatPhone, displayPhone, VERDICT_LABELS } from '../src/verify.js'
 
 // Same values as demobank.eth on Sepolia (the app itself always reads them live).
 const DEMOBANK = {
@@ -385,4 +385,78 @@ test('domain and phone matching rules', () => {
   assert.ok(phoneMatches('02079460123', '+442079460123'))
   assert.ok(!phoneMatches('02079460999', '+442079460123'))
   assert.ok(!phoneMatches('0123', '+442079460123'))
+})
+
+// --- Lookalike names: "DernoBank", "Dem0 Post", "demobank-secure.example" ---
+
+test('lookalike sender and domain -> red against the imitated organization', () => {
+  const r = lookup('From: DernoBank\nYour account is locked. Log in at dernobank.example')
+  assert.equal(r.org, 'demobank.eth')
+  assert.equal(r.via, 'lookalike')
+  assert.equal(r.verdict, 'not-official')
+  assert.equal(r.reasons[0], '"DernoBank" looks like Demo Bank\'s name but isn\'t it: a common trick in impersonation scams.')
+})
+
+test('lookalike domain without a name -> red', () => {
+  const r = lookup('Log in at demobank-secure.example to keep your account')
+  assert.equal(r.org, 'demobank.eth')
+  assert.equal(r.verdict, 'not-official')
+})
+
+test('digit lookalike in a link -> red against Demo Post', () => {
+  const r = lookup('https://dem0post.example/pay')
+  assert.equal(r.org, 'demopost.eth')
+  assert.equal(r.via, 'lookalike')
+  assert.equal(r.verdict, 'not-official')
+})
+
+test('Cyrillic lookalike sender', () => {
+  const r = lookup('From: Dеmo Bank\nYour card is blocked.')
+  assert.equal(r.org, 'demobank.eth')
+  assert.equal(r.via, 'lookalike')
+  assert.equal(r.verdict, 'not-official')
+})
+
+test('one swapped letter in the text -> red against Demo Bank', () => {
+  const r = lookup('Demo Bnak: call +44 20 7946 0999')
+  assert.equal(r.org, 'demobank.eth')
+  assert.equal(r.via, 'lookalike')
+  assert.equal(r.verdict, 'not-official')
+  assert.ok(r.reasons[0].startsWith('"Demo Bnak" looks like Demo Bank\'s name'))
+})
+
+test('lookalike only in the text, nothing to check -> caution with the reason', () => {
+  const r = lookup('Dem0 Bank: we miss you!')
+  assert.equal(r.via, 'lookalike')
+  assert.equal(r.verdict, 'caution')
+  assert.ok(r.reasons[0].startsWith('"Dem0 Bank" looks like'))
+})
+
+test('lookalike name with only official channels -> green, no extra reason', () => {
+  const r = lookup('Dem0 Bank: call us on 020 7946 0123')
+  assert.equal(r.verdict, 'official')
+  assert.ok(!r.reasons.some((reason) => reason.includes('looks like')))
+})
+
+test('unchanged: the real name, a bare official number, an unrelated message', () => {
+  const real = lookup('From: DemoBank\nYour statement is ready at https://login.demobank.example.')
+  assert.equal(real.verdict, 'official')
+  assert.equal(real.via, 'name')
+  const called = lookup('Demo Bank called me')
+  assert.equal(called.verdict, 'caution')
+  assert.equal(called.via, 'name')
+  const bare = lookup('+44 20 7946 0123')
+  assert.equal(bare.via, 'channel')
+  assert.equal(bare.verdict, 'official')
+  const mum = lookup('Hello mum, call me')
+  assert.equal(mum.org, null)
+  assert.equal(mum.verdict, 'caution')
+})
+
+test('lookalike normalization and edit distance', () => {
+  assert.equal(lookalikeForm('Dеm0 Bаnk'), 'demobank') // Cyrillic е and а
+  assert.equal(lookalikeForm('DernoBank'), 'demobank')
+  assert.equal(lookalikeForm('$uper vveb'), 'superweb')
+  assert.equal(editDistance('demobnak', 'demobank'), 1)
+  assert.equal(editDistance('demobank', 'demopost'), 4)
 })

@@ -39,7 +39,8 @@ const OUTPUT = {
     ens: z.string().describe('ENS name holding the official records'),
     name: z.string(),
     verified: z.boolean().describe("Whether it is in Vero's on-chain list of verified organizations"),
-    identifiedBy: z.enum(['name', 'channel']).describe('"name": the claimed organization; "channel": found from the channels'),
+    identifiedBy: z.enum(['name', 'lookalike', 'channel'])
+      .describe('"name": the claimed organization; "lookalike": a name, sender or domain imitating its name; "channel": found from the channels'),
   }).nullable(),
   checks: z.array(z.object({
     type: z.string(),

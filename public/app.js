@@ -65,9 +65,9 @@ function render(data) {
   if (data.kind === 'contacts') return renderContacts(data)
   const tone = TONES[data.verdict]
   const title = el('h2', { tabindex: '-1' }, TITLES[data.verdict])
-  const who = data.org
-    ? el('p', { class: 'who' }, `${data.via === 'channel' ? 'Identified as' : 'Claims to be'} ${data.orgDisplay} (${data.org})`)
-    : null
+  const how = data.via === 'channel' ? 'Identified as'
+    : data.via === 'lookalike' ? 'Claims to be something that looks like' : 'Claims to be'
+  const who = data.org ? el('p', { class: 'who' }, `${how} ${data.orgDisplay} (${data.org})`) : null
 
   const body = el('div', { class: 'card-body' }, el('p', { class: 'text' }, data.text))
   if (data.note) body.append(el('p', { class: 'note' }, data.note))
