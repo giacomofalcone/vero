@@ -105,6 +105,22 @@ async function check() {
   }
 }
 
+// "For developers and AI agents": Vero's ENS name and MCP endpoint, read live from ENS by the server.
+async function showAgent() {
+  const box = document.getElementById('agent')
+  try {
+    const agent = await (await fetch('/api/agent')).json()
+    if (!agent.name) return
+    const rows = [['ENS name', `${agent.name} (${agent.network})`]]
+    if (agent.mcp) rows.push(['MCP endpoint', agent.mcp])
+    box.replaceChildren(...rows.flatMap(([label, value]) => [el('dt', {}, label), el('dd', {}, value)]))
+    box.hidden = false
+  } catch {
+    // Nothing to show: the sentence above still explains it.
+  }
+}
+showAgent()
+
 form.addEventListener('submit', (event) => {
   event.preventDefault()
   check()

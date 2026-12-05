@@ -6,6 +6,13 @@
       "description": "Vero checks whether a message, link, phone number, IBAN or AI agent really belongs to the organization it claims to be, using the official channels that organization publishes in ENS. Demo on Sepolia testnet."
     }
   },
+  "agent": {
+    "records": {
+      "agent-context": "Vero checks whether a counterparty uses the official channels an organization publishes in its ENS name. MCP tool verify_counterparty: counterparty (agent endpoint, link, email, phone, IBAN, 0x address or a whole message) and optional organization. Read-only and deterministic.",
+      "agent-endpoint[mcp]": "https://vero-lilac.vercel.app/api/mcp",
+      "agent-endpoint[web]": "https://vero-lilac.vercel.app"
+    }
+  },
   "orgs": [
     {
       "label": "demobank",

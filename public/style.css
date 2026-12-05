@@ -153,6 +153,8 @@ footer { margin-top: 40px; color: var(--muted); }
 footer details { padding: 12px 0; border-top: 1px solid var(--border); }
 footer summary { color: var(--text); }
 footer details p { margin: 8px 0 0; }
+footer .channels { margin-top: 12px; }
+footer .channels dd { color: var(--text); }
 .fineprint { margin: 20px 0 0; font-size: 13px; color: var(--muted); text-align: center; } /* second exception to 16px */
 
 @media (min-width: 640px) {

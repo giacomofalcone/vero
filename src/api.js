@@ -1,6 +1,6 @@
 // Web API, written as standard Request -> Response handlers so the same code runs
 // on Vercel (api/*.js) and in the local server (server.js).
-import { client } from './ens.js'
+import { client, getRecords } from './ens.js'
 import { ORGS_NET, IDENTITY_NET } from './network.js'
 import { checkMessage } from './check.js'
 import { llmAvailable } from './llm.js'
@@ -56,6 +56,20 @@ export async function handleHealth() {
     llm: llmAvailable() ? 'configured' : 'missing',
     networks: { orgs: ORGS_NET.name, identity: IDENTITY_NET.name },
   })
+}
+
+// GET /api/agent  how AI agents find Vero: its ENS name (from the configuration) and its
+// ENSIP-26 endpoints, read live from ENS. If ENS can't be read, the name alone.
+export async function handleAgent() {
+  const agent = { name: IDENTITY_NET.agentName, network: IDENTITY_NET.label, mcp: null, web: null }
+  try {
+    const records = await getRecords(agent.name, ['agent-endpoint[mcp]', 'agent-endpoint[web]'])
+    agent.mcp = records['agent-endpoint[mcp]'] || null
+    agent.web = records['agent-endpoint[web]'] || null
+  } catch (e) {
+    console.error('agent records read failed:', e)
+  }
+  return json(agent)
 }
 
 // Discreet note when there is no AI explanation, by cause (result.llm).

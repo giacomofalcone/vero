@@ -1,5 +1,7 @@
 // Create or update every demo organization in scripts/orgs.json, then list them all in the
 // registry's verified-orgs (vero.eth). Safe to run again: whatever already exists is skipped.
+// Vero's own agent records (ENSIP-26, `agent` in orgs.json) are written on the registry name too
+// when that is Vero's agent name on the identity network (vero.eth while it is Sepolia).
 // It plans first (read-only) and checks balances: if they are not enough, it stops before
 // sending any transaction.
 //
@@ -10,6 +12,7 @@
 import fs from 'node:fs'
 import { formatEther, parseEther } from 'viem'
 import { client } from '../src/ens.js'
+import { IDENTITY_NET } from '../src/network.js'
 import {
   GAS, loadWallet, fund, getResolver, deployResolver, getNameStatus, registerName,
   getChangedRecords, writeRecords, shortError,
@@ -50,7 +53,8 @@ try {
 
   const reg = config.registry
   const vero = loadWallet(reg.wallet)
-  const registryRecords = { ...reg.records, 'verified-orgs': orgPlans.map((p) => p.name).join(', ') }
+  const agentRecords = IDENTITY_NET.agentName === reg.name ? config.agent.records : {}
+  const registryRecords = { ...reg.records, ...agentRecords, 'verified-orgs': orgPlans.map((p) => p.name).join(', ') }
   const registry = {
     name: reg.name,
     resolverAddress: await client.getEnsResolver({ name: reg.name }),
