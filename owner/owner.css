@@ -1,0 +1,46 @@
+/* Owner page: same rules as the main page (style.css), a few additions. */
+.wrap { max-width: 720px; }
+.lead { margin: 0 0 8px; color: var(--muted); }
+
+.step { padding: 20px; }
+.step h2 { margin: 0 0 12px; font-weight: 700; }
+.step p { margin: 8px 0 0; }
+.step .muted { color: var(--muted); }
+.step .channels { margin-top: 8px; }
+.step ul { margin: 8px 0 0; padding-left: 20px; }
+.step li + li { margin-top: 4px; }
+.step code, .step .mono {
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-size: inherit;
+  overflow-wrap: anywhere;
+}
+.step pre {
+  margin: 8px 0 0;
+  padding: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: inherit;
+  font-size: inherit;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.ok { color: #067647; }
+.bad { color: #B42318; }
+.warn { color: #B54708; }
+
+button.secondary {
+  margin-top: 12px;
+  padding: 10px 14px;
+  font-family: inherit;
+  font-weight: 600;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  cursor: pointer;
+}
+button.secondary:disabled { color: var(--muted); cursor: not-allowed; }
+button.primary:disabled { cursor: not-allowed; }
+.target { margin-top: 8px; color: var(--muted); }

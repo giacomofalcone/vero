@@ -98,6 +98,7 @@ scripts/         setup scripts that send transactions (run locally); demo organi
                  created by scripts/setup-orgs.js (plans and checks balances first; --dry-run sends nothing)
 api/             Vercel functions (thin wrappers around src/api.js)
 server.js        local server: same handlers + the page (node server.js)
+owner/           owner page, local only (never deployed): ERC-8004 registration + ENSIP-25 link, signed with Rabby
 public/          web page (plain HTML/CSS/JS)
 test/            tests
 ```
@@ -207,7 +208,10 @@ How things work (all verified on Sepolia):
 - Page rules: minimal black and white, the only colors are the verdicts'; Geist; one text size (16px) and one line height for everything except the "vero" wordmark and the bottom line "Demo on Sepolia testnet · … · GitHub" (13px, #525252); hierarchy only through weight (600/700) and color (#0A0A0A, #525252, verdict colors). Text from the server is inserted as text, never HTML.
 - LLM rules: see §2 (only adds alarms; explanation uses only facts from the message and the records; "doesn't use X's official channels", never "not from X").
 - Mainnet: ENSv2 is live on mainnet since Oct 27, 2026. Decision (Dec 4): only Vero's agent name goes on mainnet; organizations and `verified-orgs` stay on Sepolia. ✅ Done Dec 5: `verocheck.eth` registered for 12 months, owned by Giacomo's Rabby wallet, its own resolver, 4 records (`description`, `agent-context`, `agent-endpoint[mcp]`, `agent-endpoint[web]`), with `scripts/register-identity.js` (rehearsed on Sepolia first). The script's key paid and wrote the records, then revoked all its roles and sent the leftover ETH and USDC back: it has no powers left. We didn't use the ENS app because it asks to sign a "Smart Sessions" permission with a SUDO policy that never expires. The identity network now defaults to mainnet: page, `/api/agent` and `examples/payment-agent.js` find Vero there.
-- Brick 11a done (Dec 5, code only, no transactions): `src/erc8004.js` (ERC-7930, ENSIP-25 keys, registration file) and `GET /.well-known/agent-registration.json` (rewrite in `vercel.json` to `/api/registration`; same route in `server.js`), built live from `verocheck.eth`'s records; `registrations` is `[]` until the ENSIP-25 record is set. Next: 11b (local page to sign the 2 transactions with Rabby: register in ERC-8004, set the ENSIP-25 record), 11c (show the check in `/api/agent` and `payment-agent.js`).
+- Brick 11a done (Dec 5, code only, no transactions): `src/erc8004.js` (ERC-7930, ENSIP-25 keys, registration file) and `GET /.well-known/agent-registration.json` (rewrite in `vercel.json` to `/api/registration`; same route in `server.js`), built live from `verocheck.eth`'s records; `registrations` is `[]` until the ENSIP-25 record is set.
+- Brick 11b done (Dec 5, code only; the transactions are Giacomo's to sign): owner page `owner/`, local only (served by `server.js` to 127.0.0.1 only, excluded from Vercel by `.vercelignore`). The local server reads, simulates and prepares; Rabby signs (EIP-6963, rdns `io.rabby`). Tx 1 `register(agentURI)` on the ERC-8004 registry, proposed only if `balanceOf` (rpc) and `Registered` events (logsRpc, from block 26560241 = Dec 5) both show no agent; tx 2 one `multicall` on the resolver: ENSIP-25 record = "1" and `agent-context` citing the key (unchanged if already cited; two `setText` if multicall fails in simulation). Pending hashes and the confirmed agentId are kept in localStorage.
+  - Use: `node server.js`, open http://127.0.0.1:3000/owner in the browser with Rabby. The plan shows without connecting; buttons enable only for the owner of `verocheck.eth` on mainnet, after a passing simulation; one click = one transaction.
+  - Next: 11c (show the check in `/api/agent` and `payment-agent.js`).
 - Next (Sunday Dec 6): final README, `AI_USAGE.md`, video.
 
 ## 7. The plan — bricks in order

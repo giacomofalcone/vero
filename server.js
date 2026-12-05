@@ -1,5 +1,6 @@
 // Local server: the page (public/) and the API, with the same handlers that run on Vercel.
 // Usage: node server.js   then open http://localhost:3000
+// Also the owner page (owner/, local only): http://127.0.0.1:3000/owner
 import http from 'node:http'
 import fs from 'node:fs/promises'
 import path from 'node:path'
@@ -44,6 +45,11 @@ async function toRequest(req, url) {
   return new Request(url, { method: req.method, headers, body: hasBody ? Buffer.concat(chunks) : undefined })
 }
 
+async function sendResponse(res, response) {
+  res.writeHead(response.status, Object.fromEntries(response.headers))
+  res.end(Buffer.from(await response.arrayBuffer()))
+}
+
 async function serveApi(req, res, url) {
   const route = ROUTES[url.pathname]
   const handler = route?.[req.method]
@@ -51,9 +57,40 @@ async function serveApi(req, res, url) {
     res.writeHead(route ? 405 : 404, { 'content-type': 'application/json' })
     return res.end(JSON.stringify({ error: route ? 'Method not allowed' : 'Not found' }))
   }
-  const response = await handler(await toRequest(req, url))
-  res.writeHead(response.status, Object.fromEntries(response.headers))
-  res.end(Buffer.from(await response.arrayBuffer()))
+  await sendResponse(res, await handler(await toRequest(req, url)))
+}
+
+// Owner page (owner/): local only, never deployed. Only for connections from this computer,
+// with a local Host header (also when HOST lets others connect to the rest of the server).
+const OWNER = path.resolve('owner')
+const OWNER_FILES = { '/owner': 'index.html', '/owner/': 'index.html', '/owner/page.js': 'page.js', '/owner/owner.css': 'owner.css' }
+const OWNER_HEADERS = { 'cache-control': 'no-store', 'x-frame-options': 'DENY', 'content-security-policy': "frame-ancestors 'none'", 'referrer-policy': 'no-referrer' }
+const isLocal = (req) =>
+  ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress) &&
+  ['127.0.0.1', 'localhost', '[::1]'].includes((req.headers.host || '').replace(/:\d+$/, ''))
+
+async function serveOwner(req, res, url) {
+  if (!isLocal(req)) {
+    res.writeHead(403, { 'content-type': 'text/plain' })
+    return res.end('The owner page is local only.')
+  }
+  const owner = await import('./owner/routes.js')
+  const api = { '/owner/api/plan': owner.handlePlan, '/owner/api/receipt': owner.handleReceipt }[url.pathname]
+  if (api) {
+    if (req.method !== 'GET') {
+      res.writeHead(405, { 'content-type': 'application/json' })
+      return res.end(JSON.stringify({ error: 'Method not allowed' }))
+    }
+    return sendResponse(res, await api(await toRequest(req, url)))
+  }
+  const file = OWNER_FILES[url.pathname]
+  if (!file) {
+    res.writeHead(404, { 'content-type': 'text/plain' })
+    return res.end('Not found')
+  }
+  const content = await fs.readFile(path.join(OWNER, file))
+  res.writeHead(200, { 'content-type': TYPES[path.extname(file)], ...OWNER_HEADERS })
+  res.end(content)
 }
 
 async function serveStatic(res, url) {
@@ -77,6 +114,7 @@ http.createServer(async (req, res) => {
   if (REWRITES[url.pathname]) url.pathname = REWRITES[url.pathname]
   try {
     if (url.pathname.startsWith('/api/')) await serveApi(req, res, url)
+    else if (url.pathname === '/owner' || url.pathname.startsWith('/owner/')) await serveOwner(req, res, url)
     else await serveStatic(res, url)
   } catch (e) {
     console.error(e)

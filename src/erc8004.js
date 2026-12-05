@@ -12,7 +12,7 @@ import { IDENTITY_NET } from './network.js'
 // The agent's name in its registration file (the only place it is written).
 export const AGENT_DISPLAY_NAME = 'Vero'
 
-const REGISTRATION_TYPE = 'https://eips.ethereum.org/EIPS/eip-8004#registration-v1'
+export const REGISTRATION_TYPE ='https://eips.ethereum.org/EIPS/eip-8004#registration-v1'
 
 const byte = (n) => n.toString(16).padStart(2, '0')
 
