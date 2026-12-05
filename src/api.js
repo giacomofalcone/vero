@@ -67,7 +67,7 @@ export async function handleHealth() {
 // erc8004: its ERC-8004 identity checked in both directions (src/identity.js; never throws),
 // null if the name cites no registration.
 export async function handleAgent() {
-  const agent = { name: IDENTITY_NET.agentName, network: IDENTITY_NET.label, mcp: null, web: null, erc8004: null }
+  const agent = { name: IDENTITY_NET.agentName, network: IDENTITY_NET.label, explorer: IDENTITY_NET.explorer, mcp: null, web: null, erc8004: null }
   const [records, identity] = await Promise.all([
     getRecords(agent.name, ['agent-endpoint[mcp]', 'agent-endpoint[web]']).catch((e) => {
       console.error('agent records read failed:', e)

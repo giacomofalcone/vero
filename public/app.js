@@ -124,7 +124,19 @@ async function check() {
   }
 }
 
-// "For developers and AI agents": Vero's ENS name and MCP endpoint, read live from ENS by the server.
+// Vero's ERC-8004 identity as the server checked it (src/identity.js), or null when the name cites none.
+// The registry's address is the end of agentRegistry ("eip155:<chainId>:<address>").
+function erc8004Value(id, explorer) {
+  if (!id.verified) return 'not verified right now'
+  const registry = id.agentRegistry?.match(/[0-9a-f]{40}$/i)?.[0]
+  const agent = registry && explorer
+    ? el('a', { href: `${explorer}/nft/0x${registry}/${id.agentId}`, target: '_blank', rel: 'noopener noreferrer' }, `agent ${id.agentId}`)
+    : `agent ${id.agentId}`
+  return el('span', {}, agent, ', linked with ENSIP-25 · verified both ways')
+}
+
+// "For developers and AI agents" and the bottom line: Vero's ENS name, MCP endpoint and
+// ERC-8004 identity, read live by the server. If /api/agent doesn't answer, none of it appears.
 async function showAgent() {
   const box = document.getElementById('agent')
   try {
@@ -132,8 +144,11 @@ async function showAgent() {
     if (!agent.name) return
     const rows = [['ENS name', `${agent.name} (${agent.network})`]]
     if (agent.mcp) rows.push(['MCP endpoint', agent.mcp])
+    if (agent.erc8004) rows.push(['ERC-8004', erc8004Value(agent.erc8004, agent.explorer)])
     box.replaceChildren(...rows.flatMap(([label, value]) => [el('dt', {}, label), el('dd', {}, value)]))
     box.hidden = false
+    document.getElementById('agent-name').textContent = agent.name
+    document.getElementById('agent-line').hidden = false
   } catch {
     // Nothing to show: the sentence above still explains it.
   }
