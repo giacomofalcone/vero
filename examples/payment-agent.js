@@ -72,11 +72,16 @@ async function handle(vero, title, { endpoint, iban }) {
   })
   if (result.isError) return console.log(`   ⚠️  ${result.content?.[0]?.text}`)
   const out = result.structuredContent
-  for (const c of out.checks) console.log(`   ${c.official ? '✅' : '❌'} ${c.type} ${c.value}`)
+  for (const c of out.checks) {
+    // In the records but added less than 24 hours ago: not fake, not official yet either.
+    const mark = c.official ? '✅' : c.recentlyAdded ? '⚠️ ' : '❌'
+    console.log(`   ${mark} ${c.type} ${c.value}${!c.official && c.recentlyAdded ? '  (added less than 24 hours ago: cooling-off)' : ''}`)
+  }
   if (out.verdict === 'official') {
     console.log('   → Official channels: the agent would pay (simulation, nothing is paid).')
   } else {
     console.log(`   → ${out.verdict === 'not-official' ? 'Not official' : "Can't verify"}: payment refused.`)
+    if (out.verdict === 'caution') for (const reason of out.reasons) console.log(`     ${reason}`)
     const official = out.officialChannels.filter((c) => c.label === 'IBAN' || c.label.startsWith('AI agent'))
     for (const c of official) console.log(`     official ${c.label}: ${c.value}`)
   }
