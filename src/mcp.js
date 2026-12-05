@@ -70,7 +70,7 @@ export function toolOutput(result, resolverAddress = null) {
     organization: result.org
       ? { ens: result.org, name: result.orgDisplay, verified: Boolean(result.orgVerified), identifiedBy: result.via }
       : null,
-    checks: result.checks.map(({ type, value, ok, recent }) => ({ type, value, official: ok && !recent, recentlyAdded: Boolean(recent) })),
+    checks: result.checks.map(({ type, value, official, recent }) => ({ type, value, official: Boolean(official), recentlyAdded: Boolean(recent) })),
     forbiddenRequests: result.forbidden.map(askText),
     reasons: result.reasons,
     summary: summary(result),

@@ -4,6 +4,7 @@ import { checkMessage } from '../src/check.js'
 import { coolingOff } from '../src/history.js'
 import { toView } from '../src/api.js'
 import { toolOutput } from '../src/mcp.js'
+import { explainFacts } from '../src/llm.js'
 
 // Fake records and histories instead of ENS: no network. Times in seconds.
 const NOW = 1_800_000_000
@@ -45,13 +46,16 @@ const WRITES = {
 // The live records: the last value of each key.
 const latest = (writes) => Object.fromEntries(writes.map((w) => [w.key, w.value]))
 
+const history = (name, writes = WRITES, resolverAt = OLD) =>
+  ({ resolver: RESOLVER, resolvers: [{ resolver: RESOLVER, time: resolverAt }], writes: writes[name] ?? [] })
+
 // writes: the logs (default WRITES); live: changes to the live records; resolverAt: when the resolver was set.
 function run(text, { writes = WRITES, live = {}, resolverAt = OLD, ...options } = {}) {
   const readRecords = async (name, keys) => {
     const records = { ...latest(writes[name] ?? []), ...live[name] }
     return keys ? Object.fromEntries(Object.entries(records).filter(([k]) => keys.includes(k))) : records
   }
-  const readHistory = async (name) => ({ resolver: RESOLVER, resolvers: [{ resolver: RESOLVER, time: resolverAt }], writes: writes[name] ?? [] })
+  const readHistory = async (name) => history(name, writes, resolverAt)
   return checkMessage(text, { useLlm: false, readRecords, readHistory, now: NOW, ...options })
 }
 const withWrites = (name, change) => ({ ...WRITES, [name]: change(WRITES[name]) })
@@ -153,6 +157,8 @@ test('resolver set 1 hour ago -> caution, and nothing shown as official', async 
   assert.equal(r.verdict, 'caution')
   assert.equal(r.orgRecords, null)
   assert.ok(r.reasons.some((reason) => reason.startsWith("demobank.eth's records are on a resolver set 1 hour ago.")))
+  assert.equal(toolOutput(r).checks[0].official, false)
+  assert.equal(explainFacts(r, {}).channels[0].official, false)
 })
 
 test('a value in its cooling-off is never shown as official (page, MCP tool, records for the LLM)', async () => {
@@ -178,6 +184,17 @@ test('history unreadable -> caution, never green, and nothing shown as official'
   assert.ok(r.reasons.includes("Vero couldn't read the history of these records right now."))
   assert.equal(r.orgRecords, null)
   assert.deepEqual(toView(r).officialChannels, [])
+
+  // The channel is in the records, but nothing presents it as official: not the MCP tool, not the LLM's facts.
+  assert.equal(r.checks[0].ok, true)
+  assert.deepEqual(toolOutput(r).checks, [{ type: 'iban', value: REAL_IBAN, official: false, recentlyAdded: false }])
+  assert.equal(explainFacts(r, {}).channels[0].official, false)
+
+  // Only the organization's history unreadable (verified-orgs fine): same.
+  const orgOnly = await run(`Demo Bank: our IBAN is ${REAL_IBAN}`, { readHistory: async (name) => (name === 'vero.eth' ? history(name) : fail()) })
+  assert.equal(orgOnly.verdict, 'caution')
+  assert.deepEqual(toolOutput(orgOnly).checks, [{ type: 'iban', value: REAL_IBAN, official: false, recentlyAdded: false }])
+  assert.equal(explainFacts(orgOnly, {}).channels[0].official, false)
 
   // Red still wins.
   const red = await run('Demo Bank: call 020 7946 0999', { readHistory: fail })

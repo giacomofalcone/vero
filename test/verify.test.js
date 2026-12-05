@@ -158,7 +158,7 @@ test('demo story: fake SMS with an unofficial number asking for the OTP', () => 
   const r = check('Demo Bank: suspicious login on your account. Call us now on 020 7946 0999 and read us the one-time code we sent you.')
   assert.equal(r.verdict, 'not-official')
   assert.equal(r.org, 'demobank.eth')
-  assert.deepEqual(r.checks, [{ type: 'phone', label: 'phone number', value: '02079460999', shown: '020 7946 0999', ok: false, recent: false, addedAt: null }])
+  assert.deepEqual(r.checks, [{ type: 'phone', label: 'phone number', value: '02079460999', shown: '020 7946 0999', ok: false, recent: false, addedAt: null, official: false }])
   assert.deepEqual(r.forbidden, ['otp'])
   assert.equal(r.reasons[0], "The phone number 020 7946 0999 is not in Demo Bank's official records.")
 })

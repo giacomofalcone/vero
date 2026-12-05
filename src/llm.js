@@ -102,17 +102,22 @@ const EXPLAIN_SCHEMA = {
 // result = the final verdict from check.js; officialContacts = { phone: [...], website: [...] }
 // taken from the organization's ENS records ({} if none). -> plain-language string in `language`.
 export async function explain(message, result, language, officialContacts) {
-  const facts = {
+  const facts = explainFacts(result, officialContacts)
+  const user = `Language: ${language}\nVerdict facts: ${JSON.stringify(facts)}\n${quote(message)}`
+  const out = await ask(EXPLAIN_SYSTEM, user, EXPLAIN_SCHEMA)
+  return cutAtSentence(String(out.explanation), MAX_EXPLANATION_CHARS)
+}
+
+// The verdict facts the LLM may use. A channel is "official" only if confirmed by the history too.
+export function explainFacts(result, officialContacts) {
+  return {
     verdict: result.verdict,
     organization: result.orgDisplay,
-    channels: result.checks.map((c) => ({ type: c.label, as_written: c.shown, official: c.ok && !c.recent })),
+    channels: result.checks.map((c) => ({ type: c.label, as_written: c.shown, official: Boolean(c.official) })),
     reasons: result.reasons,
     never_asks: result.reminder,
     official_contacts: officialContacts,
   }
-  const user = `Language: ${language}\nVerdict facts: ${JSON.stringify(facts)}\n${quote(message)}`
-  const out = await ask(EXPLAIN_SYSTEM, user, EXPLAIN_SCHEMA)
-  return cutAtSentence(String(out.explanation), MAX_EXPLANATION_CHARS)
 }
 
 // Keep at most `max` characters, ending at the last full sentence that fits.

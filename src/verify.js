@@ -228,12 +228,16 @@ export function verify({ channels, asks = [], org, verified = [], history = null
   const name = r.display || org.name
   const cooling = history?.records?.[org.name] ?? null
   const historyUnknown = Boolean(history) && (history.unavailable || !cooling)
+  // The org's own history confirms its records (read, and not on a resolver set during the cooling-off).
+  const confirmed = !history || (Boolean(cooling) && cooling.resolverSince == null)
   const checks = all.map(({ type, value }) => {
     const ok = isOfficial(type, value, r)
     // New: official now, but not in the base records (cooling-off).
     const recent = ok && Boolean(cooling) && !isOfficial(type, value, cooling.base)
     const added = recent ? addedAt(type, value, cooling) : null
-    return { type, label: CHANNEL_LABELS[type], value, shown: shownValue(channels.written, value, type), ok, recent, addedAt: added }
+    // ok: in the records now (a mismatch is red). official: also confirmed by the history, the only
+    // value to show as "official" (MCP tool, facts for the LLM).
+    return { type, label: CHANNEL_LABELS[type], value, shown: shownValue(channels.written, value, type), ok, recent, addedAt: added, official: ok && !recent && confirmed }
   })
   // A never-asks entry removed during the cooling-off still counts.
   const neverAsks = neverAsksOf(r, cooling?.base)
