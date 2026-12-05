@@ -8,35 +8,56 @@ import { REGISTRY, list, findOrg, verify, addLlmFindings, isGrounded, displayPho
 import { llmAvailable, understand, explain } from './llm.js'
 
 // Options:
-//   org        force the organization (ENS name)
+//   org        force the organization: an ENS name ("demobank.eth") or the name it claims ("Demo Bank").
+//              Never replaced by another organization: if the name matches no verified one -> caution.
 //   useLlm     false -> deterministic verdict only
 //   allowLlm   async () => boolean, asked right before spending LLM calls (global budget)
 //   cache      store with get/set; results are keyed by the message AND the records read now,
 //              so a changed record never serves an old verdict
 // result.llm: 'used' | 'off' (no key or disabled) | 'limited-day' (global daily budget used up) | 'error'.
 // result.orgRecords: the identified organization's records (for showing its official channels).
-export async function checkMessage(text, { org: orgName, useLlm = true, allowLlm = async () => true, cache = null, cacheSeconds = 600 } = {}) {
+// result.orgVerified: whether that organization is in `verified-orgs`.
+export async function checkMessage(text, options = {}) {
+  const result = await check(text, options)
+  return { ...result, orgVerified: Boolean(result.org) && result.verifiedOrgs.includes(result.org) }
+}
+
+async function check(text, { org: orgName, useLlm = true, allowLlm = async () => true, cache = null, cacheSeconds = 600 } = {}) {
   const registry = await getRecords(REGISTRY, ['verified-orgs'])
   const verified = list(registry['verified-orgs']).map((n) => n.toLowerCase())
-  const names = orgName ? [orgName.toLowerCase()] : verified
+  const claim = orgName?.trim().toLowerCase()
+  const byEnsName = claim?.includes('.')
+  const names = byEnsName ? [claim] : verified
   const orgs = await Promise.all(names.map(async (name) => ({ name, records: await getRecords(name) })))
   const { asks, ...channels } = extract(text)
-  const org = orgName ? { ...orgs[0], via: 'name' } : findOrg(text, channels, orgs)
+  // A claimed name ("Demo Bank") is matched like a sender in a message: display name or SMS sender.
+  const org = !claim ? findOrg(text, channels, orgs)
+    : byEnsName ? { ...orgs[0], via: 'name' }
+    : findOrg(claim, { senders: [claim] }, orgs)
+  const unknownClaim = Boolean(claim) && !org
   const recordsOf = (name) => orgs.find((o) => o.name === name)?.records ?? null
 
-  const codeOnly = { ...verify({ channels, asks, org, verified }), channels, asks, redFlags: [], explanation: null, orgRecords: org?.records ?? null }
+  const base = verify({ channels, asks, org, verified })
+  if (unknownClaim) {
+    base.reasons = [
+      `"${orgName.trim()}" is not one of the organizations Vero can check (verified: ${verified.join(', ') || 'none'}).`,
+      'This is not proof of a scam: Vero can only check organizations that publish their official channels in ENS.',
+    ]
+  }
+  const codeOnly = { ...base, channels, asks, redFlags: [], explanation: null, orgRecords: org?.records ?? null, verifiedOrgs: verified }
 
-  const key = cache && `check:${createHash('sha256').update(JSON.stringify([text, verified, orgs])).digest('hex')}`
+  const key = cache && `check:${createHash('sha256').update(JSON.stringify([text, claim, verified, orgs])).digest('hex')}`
   if (cache) {
     const hit = await cache.get(key)
     if (hit) return { ...hit, cached: true }
   }
-  if (!useLlm || !llmAvailable()) return { ...codeOnly, llm: 'off' }
+  // Unknown claimed organization: no LLM, so nothing can swap in another organization.
+  if (!useLlm || !llmAvailable() || unknownClaim) return { ...codeOnly, llm: 'off' }
   if (!(await allowLlm())) return { ...codeOnly, llm: 'limited-day' }
 
   try {
     const understanding = await understand(text)
-    const result = addLlmFindings({ text, channels, asks, org, orgs, verified, understanding })
+    const result = { ...addLlmFindings({ text, channels, asks, org, orgs, verified, understanding }), verifiedOrgs: verified }
     const records = recordsOf(result.org)
     const contacts = records ? { phone: list(records.phone).map(displayPhone), website: list(records.domains) } : {}
     const explanation = await explain(text, result, understanding.language, contacts)

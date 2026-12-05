@@ -8,13 +8,14 @@ import path from 'node:path'
 try { process.loadEnvFile() } catch {}
 const check = await import('./api/check.js')
 const health = await import('./api/health.js')
+const mcp = await import('./api/mcp.js')
 
 const PORT = Number(process.env.PORT) || 3000
 // Only this computer can connect, unless HOST says otherwise (e.g. HOST=0.0.0.0).
 // Vercel doesn't use this file: online, api/ and public/ are served by Vercel itself.
 const HOST = process.env.HOST || '127.0.0.1'
 const PUBLIC = path.resolve('public')
-const ROUTES = { '/api/check': check, '/api/health': health }
+const ROUTES = { '/api/check': check, '/api/health': health, '/api/mcp': mcp }
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',

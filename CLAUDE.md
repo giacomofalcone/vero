@@ -47,7 +47,7 @@ All organizations in the demo are fictional: Demo Bank (`demobank.eth`, bank), D
 - **Frequent commits** — a few huge commits can lead to disqualification. Work must be done during the hackathon.
 - **AI usage must be documented** in `AI_USAGE.md`; spec files like this one are part of it.
 - Judging criteria: Technicality, Originality, Practicality, Usability, WOW factor.
-- Round 1 is async; about the top 20% go to a live finalist round (Mon Dec 7, 18:00 Rome): 4 min demo + 3 min Q&A.
+- Round 1 is async; the top 10 teams go to a live finalist round (Mon Dec 7, 18:00 Rome): 4 min demo + 3 min Q&A.
 - A project can apply to up to 3 partner prizes.
 
 ## 4. Target prize: ENS — "Best Integration of AI Agents with ENSv2"
@@ -182,7 +182,7 @@ How things work (all verified on Sepolia):
 - Mainnet: ENSv2 is live on mainnet since Oct 27, 2026. Decision (Dec 4): only Vero's agent name `verocheck.eth` goes on mainnet (registered for 12 months, ENSIP-26 records); organizations and `verified-orgs` stay on Sepolia.
 - Next, in order:
   1. Single text size: CSS updated, check it in the browser.
-  2. Brick 8 (agent identity: MCP tool + ENSIP-26 records).
+  2. Brick 8a (MCP tool), then 8b and 8c.
 - Mainnet preparation done (§6). To decide before registering `verocheck.eth`: how to handle its mainnet key and the real USDC.
 
 ## 7. The plan — bricks in order
@@ -203,8 +203,11 @@ Each brick is small, runnable, part of the final product, and gets 1 or 2 commit
 5c. Reverse lookup of channels across all verified organizations; the explanation uses only facts from the message and the records.
 6. Web page: paste a message, see the verdict. Anti-abuse limits, all configurable in one place: rate limit per IP (5 per minute, 100 per day), global cap of 500 LLM calls per day, cache for identical messages, and fallback to the deterministic verdict when the LLM is unavailable or a limit is reached.
 7. ✅ Done Dec 4: https://vero-lilac.vercel.app. Deploy online (the live demo link is required) on Vercel (Hobby), with Upstash Redis for counters and cache. Auto-deploy from GitHub on every push. Set `ANTHROPIC_API_KEY`, the Upstash variables and (optionally) the anti-abuse limits through Vercel's environment variables, and check they work online.
-8. Agent identity: MCP tool `verify_counterparty` on the server, plus ENSIP-26 records on Vero's agent name pointing to it (`verocheck.eth` on mainnet). The organization's official agent endpoint is checked like any other channel.
-9. Enhanced Access Control: Demo Bank's agent wallet can update only some records (e.g. `phone`), not `iban`. Show it working and failing.
+8. Agent identity, in three parts:
+   - 8a. MCP tool `verify_counterparty` on the server (`/api/mcp`): deterministic verdict only, no LLM.
+   - 8b. The organization's official AI agent as a channel: an agent endpoint in the message must match `agent-endpoint[...]` exactly.
+   - 8c. ENSIP-26 records on Vero's agent name pointing to the MCP endpoint (`verocheck.eth` on mainnet), a demo agent script that finds Vero by name and calls the tool, and the page's text taken from the configuration.
+9. Enhanced Access Control: Demo Bank's agent wallet can write only the `notice` record (ENSIP-5 key), not `phone` or `iban`. Show it working (a real transaction on `notice`) and failing: the IBAN attempt is shown as a simulation (no gas), reverting with `EACUnauthorizedAccountRoles`.
 10. History + cooling-off: show when each record changed; an IBAN changed less than 48 hours ago gives 🟡. Cooling-off applies only when an existing record changes value, never to its first write (the demo organizations were created on Dec 4, so their records must not trigger it). Cooling-off also applies to `verified-orgs`: an organization added to the list less than 48 hours ago gives 🟡, but not the organizations present since the list's first write. Add a script that simulates an attack by changing the IBAN.
 
 **Sunday Dec 6 — finish and submit (deadline 18:00 Rome)**
@@ -221,7 +224,7 @@ Priorities: bricks 1–7 are the minimum to submit. 8–10 make us competitive f
 2. Real message from an official channel → 🟢.
 3. Attack: Demo Bank's IBAN was changed 10 minutes ago → 🟡 cooling-off.
 4. Agent to agent: a payment agent finds Vero through `verocheck.eth` and asks whether "Demo Bank's agent" endpoint or IBAN is official → it refuses the fake one.
-5. Enhanced Access Control: the bank's agent can edit phone numbers, but its IBAN change is rejected on-chain.
+5. Enhanced Access Control: the bank's agent can update the `notice` record, but its IBAN change is rejected by the resolver (shown as a simulation, no gas: `EACUnauthorizedAccountRoles`).
 
 ## 9. Safety rules
 

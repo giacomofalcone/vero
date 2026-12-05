@@ -8,12 +8,13 @@ import { list, askText, displayPhone } from './verify.js'
 import { LIMITS, countCheck, takeLlmBudget } from './limits.js'
 import { createStore } from './store.js'
 
-const store = createStore()
+// Shared with src/mcp.js: the site and the MCP tool count checks against the same per-IP limits.
+export const store = createStore()
 
 const json = (body, status = 200) => Response.json(body, { status, headers: { 'cache-control': 'no-store' } })
 
 // Vercel puts the client IP first in x-forwarded-for; the local server sets it from the socket.
-const clientIp = (request) => (request.headers.get('x-forwarded-for') || 'unknown').split(',')[0].trim()
+export const clientIp =(request) => (request.headers.get('x-forwarded-for') || 'unknown').split(',')[0].trim()
 
 // POST /api/check  { "message": "..." }
 export async function handleCheck(request) {
