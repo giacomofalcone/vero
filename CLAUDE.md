@@ -192,14 +192,12 @@ How things work (all verified on Sepolia):
 
 ## Status (Dec 5)
 
-- Done: bricks 1–7 (incl. 5b, 5c), 8 (8a MCP tool `verify_counterparty` at `/api/mcp`; 8b official agent endpoints as channels; 8c ENSIP-26 records written on `vero.eth`, `/api/agent`, `examples/payment-agent.js`) and 9 (`demobank-agent` may set only `notice`, granted on Sepolia; `scripts/agent-notice.js`). Brick 10 written (cooling-off, `node cli.js <name> --history`, `scripts/attack-iban.js`): to be tried on Sepolia. Live demo: https://vero-lilac.vercel.app (Vercel + Upstash Redis, auto-deploy from `main`; `/api/health` shows store and LLM status, never secrets). If Redis fails or its free quota runs out, memory counters take over. Local server listens on 127.0.0.1 (`HOST` to change).
+- Done: bricks 1–7 (incl. 5b, 5c), 8 (8a MCP tool `verify_counterparty` at `/api/mcp`; 8b official agent endpoints as channels; 8c ENSIP-26 records written on `vero.eth`, `/api/agent`, `examples/payment-agent.js`) and 9 (`demobank-agent` may set only `notice`, granted on Sepolia; `scripts/agent-notice.js`). Brick 10 done (cooling-off, `node cli.js <name> --history`, `scripts/attack-iban.js`): tried on Sepolia (attack and restore on Dec 5) and online. Live demo: https://vero-lilac.vercel.app (Vercel + Upstash Redis, auto-deploy from `main`; `/api/health` shows store and LLM status, never secrets). If Redis fails or its free quota runs out, memory counters take over. Local server listens on 127.0.0.1 (`HOST` to change).
 - Note when the AI explanation is missing, by cause: minute limit ("try again in a minute"), daily limit per IP or global ("paused for today"), error or no AI ("not available right now"); always "The verdict isn't affected: it comes from the official records."
 - Page rules: minimal black and white, the only colors are the verdicts'; Geist; one text size (16px) and one line height for everything except the "vero" wordmark and the bottom line "Demo on Sepolia testnet · … · GitHub" (13px, #525252); hierarchy only through weight (600/700) and color (#0A0A0A, #525252, verdict colors). Text from the server is inserted as text, never HTML.
 - LLM rules: see §2 (only adds alarms; explanation uses only facts from the message and the records; "doesn't use X's official channels", never "not from X").
 - Mainnet: ENSv2 is live on mainnet since Oct 27, 2026. Decision (Dec 4): only Vero's agent name goes on mainnet; organizations and `verified-orgs` stay on Sepolia. ✅ Done Dec 5: `verocheck.eth` registered for 12 months, owned by Giacomo's Rabby wallet, its own resolver, 4 records (`description`, `agent-context`, `agent-endpoint[mcp]`, `agent-endpoint[web]`), with `scripts/register-identity.js` (rehearsed on Sepolia first). The script's key paid and wrote the records, then revoked all its roles and sent the leftover ETH and USDC back: it has no powers left. We didn't use the ENS app because it asks to sign a "Smart Sessions" permission with a SUDO policy that never expires. The identity network now defaults to mainnet: page, `/api/agent` and `examples/payment-agent.js` find Vero there.
-- Next, in order:
-  1. Single text size: CSS updated, check it in the browser.
-  2. Brick 10: run the attack and restore on Sepolia, check page and MCP online.
+- Next (Sunday Dec 6): final README, `AI_USAGE.md`, video.
 
 ## 7. The plan — bricks in order
 
@@ -244,7 +242,7 @@ Priorities: bricks 1–7 are the minimum to submit. 8–10 make us competitive f
 
 Timing (24-hour cooling-off, decided Dec 5):
 - The video uses **only Demo Bank**. Demo Post and Demo Exchange are 🟡 until Dec 5, 16:21 Rome (added to `verified-orgs` and given their resolvers and records on Dec 4 around 15:15–15:21 UTC).
-- Demo Bank's agent endpoint `agent-endpoint[mcp]` (written Dec 5, 11:20 UTC) is 🟡 until **Dec 6, 12:20 Rome**: record scene 4 after that.
+- Demo Bank's agent endpoint `agent-endpoint[mcp]` (written Dec 5, 10:58 UTC, see `node cli.js demobank.eth --history`) is 🟡 until **Dec 6, 11:58 Rome**: record scene 4 after that.
 - The attack (scene 3): `node scripts/attack-iban.js` shortly before recording, `node scripts/attack-iban.js --restore` right after (within 24 hours, or the fake IBAN would count as official).
 
 ## 9. Safety rules
