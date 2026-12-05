@@ -173,16 +173,16 @@ How things work (all verified on Sepolia):
 - **History**: the resolver emits `TextUpdated` events; block timestamps say when each record changed. Query logs starting from the resolver's deployment block (public RPCs limit log ranges).
 - ens-cli (experimental) can manage subregistries and subnames; we don't need subnames for now.
 
-## Status (Dec 4)
+## Status (Dec 5)
 
-- Done: bricks 1–7 (incl. 5b, 5c). Live demo: https://vero-lilac.vercel.app (Vercel + Upstash Redis, auto-deploy from `main`; `/api/health` shows store and LLM status, never secrets). If Redis fails or its free quota runs out, memory counters take over. Local server listens on 127.0.0.1 (`HOST` to change).
+- Done: bricks 1–7 (incl. 5b, 5c) and 8 (8a MCP tool `verify_counterparty` at `/api/mcp`; 8b official agent endpoints as channels; 8c ENSIP-26 records written on `vero.eth`, `/api/agent`, `examples/payment-agent.js`). Live demo: https://vero-lilac.vercel.app (Vercel + Upstash Redis, auto-deploy from `main`; `/api/health` shows store and LLM status, never secrets). If Redis fails or its free quota runs out, memory counters take over. Local server listens on 127.0.0.1 (`HOST` to change).
 - Note when the AI explanation is missing, by cause: minute limit ("try again in a minute"), daily limit per IP or global ("paused for today"), error or no AI ("not available right now"); always "The verdict isn't affected: it comes from the official records."
 - Page rules: minimal black and white, the only colors are the verdicts'; Geist; one text size (16px) and one line height for everything except the "vero" wordmark and the bottom line "Demo on Sepolia testnet · … · GitHub" (13px, #525252); hierarchy only through weight (600/700) and color (#0A0A0A, #525252, verdict colors). Text from the server is inserted as text, never HTML.
 - LLM rules: see §2 (only adds alarms; explanation uses only facts from the message and the records; "doesn't use X's official channels", never "not from X").
 - Mainnet: ENSv2 is live on mainnet since Oct 27, 2026. Decision (Dec 4): only Vero's agent name `verocheck.eth` goes on mainnet (registered for 12 months, ENSIP-26 records); organizations and `verified-orgs` stay on Sepolia.
 - Next, in order:
   1. Single text size: CSS updated, check it in the browser.
-  2. Brick 8a (MCP tool), then 8b and 8c.
+  2. Brick 9 (Enhanced Access Control: Demo Bank's agent writes only `notice`), then brick 10.
 - Mainnet preparation done (§6). To decide before registering `verocheck.eth`: how to handle its mainnet key and the real USDC.
 
 ## 7. The plan — bricks in order
@@ -208,7 +208,7 @@ Each brick is small, runnable, part of the final product, and gets 1 or 2 commit
    - 8b. The organization's official AI agent as a channel: an agent endpoint in the message must match `agent-endpoint[...]` exactly.
    - 8c. ENSIP-26 records on Vero's agent name pointing to the MCP endpoint (`verocheck.eth` on mainnet), a demo agent script that finds Vero by name and calls the tool, and the page's text taken from the configuration.
 9. Enhanced Access Control: Demo Bank's agent wallet can write only the `notice` record (ENSIP-5 key), not `phone` or `iban`. Show it working (a real transaction on `notice`) and failing: the IBAN attempt is shown as a simulation (no gas), reverting with `EACUnauthorizedAccountRoles`.
-10. History + cooling-off: show when each record changed; an IBAN changed less than 48 hours ago gives 🟡. Cooling-off applies only when an existing record changes value, never to its first write (the demo organizations were created on Dec 4, so their records must not trigger it). Cooling-off also applies to `verified-orgs`: an organization added to the list less than 48 hours ago gives 🟡, but not the organizations present since the list's first write. Add a script that simulates an attack by changing the IBAN.
+10. History + cooling-off: show when each record changed; an IBAN changed less than 48 hours ago gives 🟡. Cooling-off applies only when an existing record changes value, never to its first write (the demo organizations were created on Dec 4, so their records must not trigger it). Cooling-off also applies to `verified-orgs`: an organization added to the list less than 48 hours ago gives 🟡, but not the organizations present since the list's first write. `notice` never triggers cooling-off: it is not a channel. Add a script that simulates an attack by changing the IBAN.
 
 **Sunday Dec 6 — finish and submit (deadline 18:00 Rome)**
 

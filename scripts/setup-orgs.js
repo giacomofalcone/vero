@@ -9,17 +9,21 @@
 // Needs wallets.json with the registry key ("vero"). Each organization gets its own wallet
 // (created if missing, named like its label), its own resolver and its own name.
 // In record values, {owner} is replaced by the organization's wallet address.
+// Delegates (Enhanced Access Control): `delegates: [{ wallet, keys }]` lets that wallet (created
+// if missing) set only those text records; the organization's wallet grants it, vero tops it up
+// with enough gas for a few records.
 import fs from 'node:fs'
 import { formatEther, parseEther } from 'viem'
 import { client } from '../src/ens.js'
 import { IDENTITY_NET } from '../src/network.js'
 import {
   GAS, loadWallet, fund, getResolver, deployResolver, getNameStatus, registerName,
-  getChangedRecords, writeRecords, shortError,
+  getChangedRecords, writeRecords, canSetText, grantTextKey, shortError,
 } from './lib.js'
 
 const config = JSON.parse(fs.readFileSync(new URL('./orgs.json', import.meta.url), 'utf8'))
 const MIN_ORG_ETH = parseEther('0.001') // an org wallet that needs gas is topped up to at least this
+const DELEGATE_RECORDS = 5n // a delegate's top-up pays for this many records
 
 async function planOrg(org) {
   const wallet = loadWallet(org.label, { create: true })
@@ -30,10 +34,25 @@ async function planOrg(org) {
   const status = await getNameStatus(org.label, resolver.address)
   if (status === 'taken') throw new Error(`${name} is already taken by someone else`)
   const changes = status === 'ours' ? await getChangedRecords(name, records) : records
+
+  // Which delegated keys are still missing: simulate setText from the delegate (nothing is sent).
+  const delegates = []
+  for (const d of org.delegates || []) {
+    const delegate = loadWallet(d.wallet, { create: true })
+    const address = delegate.account.address
+    const missing = []
+    for (const key of d.keys) {
+      if (status !== 'ours' || !(await canSetText(resolver.address, name, key, address))) missing.push(key)
+    }
+    delegates.push({ role: d.wallet, address, missing, topUp: 0n })
+  }
+  const grants = delegates.reduce((n, d) => n + d.missing.length, 0)
+
   const gas = (resolver.deployed ? 0n : GAS.deployResolver) +
     (status === 'free' ? GAS.register : 0n) +
-    BigInt(Object.keys(changes).length) * GAS.setText
-  return { name, wallet, resolver, status, changes, gas }
+    BigInt(Object.keys(changes).length) * GAS.setText +
+    BigInt(grants) * GAS.grantRoles
+  return { name, wallet, resolver, status, changes, delegates, gas }
 }
 
 function describe(plan) {
@@ -42,6 +61,9 @@ function describe(plan) {
   if (plan.status === 'free') steps.push('register name')
   const keys = Object.keys(plan.changes)
   if (keys.length) steps.push(`write ${keys.join(', ')}`)
+  for (const d of plan.delegates || []) {
+    if (d.missing.length) steps.push(`grant ${d.missing.join(', ')} to ${d.role} (${d.address})`)
+  }
   return steps.length ? steps.join('; ') : 'up to date'
 }
 
@@ -79,6 +101,18 @@ try {
       veroGas += GAS.transfer
     }
   }
+  // Delegates: topped up when they can't pay for one more record, to enough for a few and at
+  // least MIN_ORG_ETH (like the org wallets), so a gas price rise doesn't break the demo.
+  for (const d of orgPlans.flatMap((p) => p.delegates)) {
+    const balance = await client.getBalance({ address: d.address })
+    if (balance < cost(GAS.setText)) {
+      const need = cost(GAS.setText * DELEGATE_RECORDS)
+      d.topUp = (need > MIN_ORG_ETH ? need : MIN_ORG_ETH) - balance
+      topUps += d.topUp
+      veroGas += GAS.transfer
+      console.log(`  ${d.role} wallet ${d.address}: has ${formatEther(balance)} ETH, top-up ${formatEther(d.topUp)} ETH from ${reg.wallet}`)
+    }
+  }
   const veroNeed = topUps + cost(veroGas)
   const veroBalance = await client.getBalance({ address: vero.account.address })
   console.log(`  ${reg.wallet} wallet ${vero.account.address}: has ${formatEther(veroBalance)} ETH, needs ${formatEther(veroNeed)} ETH`)
@@ -87,7 +121,8 @@ try {
     console.error('   Nothing was sent.')
     process.exit(1)
   }
-  if (orgPlans.every((p) => p.gas === 0n) && Object.keys(registry.changes).length === 0) {
+  const delegatesReady = orgPlans.every((p) => p.delegates.every((d) => d.topUp === 0n))
+  if (orgPlans.every((p) => p.gas === 0n) && delegatesReady && Object.keys(registry.changes).length === 0) {
     console.log('\nEverything is already up to date.')
     process.exit(0)
   }
@@ -98,12 +133,17 @@ try {
 
   // 3. Execute
   for (const p of orgPlans) {
-    if (p.gas === 0n) continue
+    const topUps = p.delegates.filter((d) => d.topUp > 0n)
+    if (p.gas === 0n && topUps.length === 0) continue
     console.log(`\n[3] ${p.name}`)
     if (p.topUp > 0n) await fund(vero, p.wallet.account.address, p.topUp)
     if (!p.resolver.deployed) await deployResolver(p.wallet, p.resolver)
     if (p.status === 'free') await registerName(p.wallet, p.name.replace(/\.eth$/, ''), p.resolver.address)
     await writeRecords(p.wallet, p.resolver.address, p.name, p.changes)
+    for (const d of p.delegates) {
+      for (const key of d.missing) await grantTextKey(p.wallet, p.resolver.address, key, d.address, `${d.role} may set "${key}"`)
+    }
+    for (const d of topUps) await fund(vero, d.address, d.topUp)
   }
   if (Object.keys(registry.changes).length) {
     console.log(`\n[4] ${registry.name}`)

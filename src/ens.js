@@ -23,6 +23,7 @@ export const KEYS = [
   'iban',
   'deposit-address',
   'never-asks',
+  'notice', // ENSIP-5 notice to customers: shown by the CLI, never a channel (written by an agent)
   'com.twitter',
   'org.telegram',
   'agent-context',

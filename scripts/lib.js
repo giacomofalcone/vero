@@ -26,6 +26,7 @@ export const GAS = {
   deployResolver: 500_000n,
   register: 600_000n, // commit + mint + approve + register
   setText: 150_000n,
+  grantRoles: 150_000n,
 }
 
 const registrarAbi = parseAbi([
@@ -153,6 +154,26 @@ export async function getChangedRecords(name, records) {
     if (current !== value) changed[key] = value
   }
   return changed
+}
+
+// --- Enhanced Access Control: permission to set one text record key ---
+
+// Can `account` set the text record `key` of `name`? Simulated (eth_call): nothing is sent.
+// Returns false only on the resolver's EACUnauthorizedAccountRoles; any other error is thrown.
+export async function canSetText(resolverAddress, name, key, account, value = '') {
+  try {
+    await client.simulateContract({ account, address: resolverAddress, abi: resolverAbi, functionName: 'setText', args: [dnsEncode(name), key, value] })
+    return true
+  } catch (e) {
+    if (shortError(e) === 'EACUnauthorizedAccountRoles') return false
+    throw e
+  }
+}
+
+// Let `account` set only the text record `key`, on every name served by this resolver.
+export async function grantTextKey(owner, resolverAddress, key, account, label) {
+  const setter = encodeFunctionData({ abi: resolverAbi, functionName: 'setText', args: ['0x', key, ''] })
+  await send(owner, { address: resolverAddress, abi: resolverAbi, functionName: 'grantSetterRoles', args: [setter, account] }, label)
 }
 
 export async function writeRecords(wallet, resolverAddress, name, records) {
