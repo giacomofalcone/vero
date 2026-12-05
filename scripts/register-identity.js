@@ -319,10 +319,15 @@ try {
     if (receipt.status !== 'success') throw new Error(`${label}: transaction failed (${hash})`)
     console.log('    ✅ done')
   }
+  // The script key's nonce, counted here: right after a confirmation a public node can be a block
+  // behind and return an old nonce ("nonce too low"). Read once, +1 for each transaction sent.
+  let nonce = await client.getTransactionCount({ address: key, blockTag: 'pending' })
   // Simulate, send, wait. A revert in the simulation stops the script before paying gas.
   const send = async (params, label) => {
     const { request } = await client.simulateContract({ account, ...params })
-    await confirm(await wallet.writeContract(request), label)
+    const hash = await wallet.writeContract({ ...request, nonce })
+    nonce++
+    await confirm(hash, label)
   }
 
   if (vero) {
@@ -392,7 +397,7 @@ try {
   const fee = transferGas * fees.maxFeePerGas // the most this transaction can cost
   if (ethLeft > fee * 2n) {
     const value = ethLeft - fee
-    const hash = await wallet.sendTransaction({ to: owner, value, gas: transferGas, maxFeePerGas: fees.maxFeePerGas, maxPriorityFeePerGas: fees.maxPriorityFeePerGas })
+    const hash = await wallet.sendTransaction({ to: owner, value, nonce, gas: transferGas, maxFeePerGas: fees.maxFeePerGas, maxPriorityFeePerGas: fees.maxPriorityFeePerGas })
     await confirm(hash, `send ${formatEther(value)} ETH to the owner`)
   } else {
     console.log(`  ${formatEther(ethLeft)} ETH left: less than a transfer would cost`)

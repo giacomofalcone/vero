@@ -59,7 +59,7 @@ test('health says what the deployment uses, never the secrets themselves', async
   assert.equal(health.store, 'memory') // no Upstash variables in tests
   assert.equal(health.storeOk, true)
   assert.match(health.llm, /^(configured|missing)$/)
-  assert.deepEqual(health.networks, { orgs: 'sepolia', identity: 'sepolia' })
+  assert.deepEqual(health.networks, { orgs: 'sepolia', identity: 'mainnet' })
 })
 
 test('the note says why the AI explanation is missing', () => {

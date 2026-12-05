@@ -75,7 +75,7 @@ Links: [ENSIP-25](https://docs.ens.domains/ensip/25) · [ENSIP-26](https://docs.
 - JavaScript (ES modules) on Node.js 22+ (Giacomo has v26; Vercel supports 22, 24, 26). No TypeScript, no build step, no frontend framework: plain HTML/CSS/JS for the page.
 - viem for everything on-chain. Other dependencies only when a brick needs them (LLM SDK, MCP SDK, Telegram…).
 - Tests with Node's built-in runner (`node --test`).
-- Chains: the demo organizations and `verified-orgs` (on `vero.eth`) stay on Sepolia, because they are fictional; the server reads them there. Only Vero's agent name, `verocheck.eth`, goes on mainnet (12 months, ENSIP-26 records), so agents can find Vero. Two separate settings in `src/network.js`, default all Sepolia.
+- Chains: the demo organizations and `verified-orgs` (on `vero.eth`) stay on Sepolia, because they are fictional; the server reads them there. Only Vero's agent name, `verocheck.eth`, goes on mainnet (12 months, ENSIP-26 records), so agents can find Vero. Two separate settings in `src/network.js`: organizations default Sepolia, Vero's agent name default mainnet.
 - Secrets never in the repo: private keys in `wallets.json` (local, gitignored), API keys in `.env` (gitignored) or in the hosting's environment variables. The deployed server only reads from ENS and never needs a private key.
 - UI in English; the agent answers in the language of the message.
 - Giacomo is on Windows (PowerShell in VS Code). If `npm` is blocked by the execution policy, use `npm.cmd`.
@@ -158,7 +158,9 @@ Contract addresses (pinned in ens-cli; they match the docs — the ENSv2 repo he
 
 RPC: `https://ethereum-sepolia-rpc.publicnode.com` (override with `SEPOLIA_RPC`). Event logs (history) from `https://sepolia.gateway.tenderly.co` (override with `SEPOLIA_LOGS_RPC`), never publicnode: its backends drop logs older than ~1.5 days at random ("pruned history unavailable"). Resolver changes: `ResolverUpdated(tokenId, resolver, sender)` from the .eth registry (`ethRegistry` in `src/network.js`: Sepolia `0xd4eb…8b4`, mainnet `0xf60a…5e2`, both seen on-chain), tokenId = labelhash with its last 4 bytes zeroed.
 
-**Networks**: `src/network.js` is the one place with chain, RPC, explorer, ENSv2 addresses and Vero's agent name per network. Two settings, each `sepolia` (default) or `mainnet`: `VERO_ORGS_NETWORK` (organizations and `verified-orgs`) and `VERO_IDENTITY_NETWORK` (Vero's agent name: `vero.eth` on Sepolia, `verocheck.eth` on mainnet). Mainnet RPC `https://ethereum-rpc.publicnode.com` (override with `MAINNET_RPC`). Setup scripts refuse to run on mainnet (wallets.json is testnet only).
+**Networks**: `src/network.js` is the one place with chain, RPC, explorer, ENSv2 addresses and Vero's agent name per network. Two settings, each `sepolia` or `mainnet`: `VERO_ORGS_NETWORK` (organizations and `verified-orgs`, default `sepolia`) and `VERO_IDENTITY_NETWORK` (Vero's agent name, default `mainnet`: `verocheck.eth` on mainnet, `vero.eth` on Sepolia). Mainnet RPC `https://ethereum-rpc.publicnode.com` (override with `MAINNET_RPC`). Setup scripts refuse to run on mainnet (wallets.json is testnet only); the one exception is `scripts/register-identity.js`, which registered `verocheck.eth` (key in `wallets.mainnet.json`, gitignored, no powers or funds left).
+
+**Nonce with public nodes**: right after a confirmation, a public node (publicnode) can be a block behind and return an old nonce: "Nonce provided for the transaction is lower than the current nonce" (seen twice while registering `verocheck.eth`). `scripts/register-identity.js` reads the nonce once (`blockTag: 'pending'`) and increments it for each transaction; `scripts/lib.js` still lets viem read it each time.
 
 Mainnet ENSv2 (checked Dec 4, read-only): same in the [ENS docs deployments page](https://docs.ens.domains/learn/deployments/), [ens-cli `src/lib/contracts.ts`](https://github.com/ensdomains/ens-cli/blob/main/src/lib/contracts.ts) and [ensjs `chain.ts`](https://github.com/ensdomains/ensjs/pull/407); all have code on mainnet.
 
@@ -176,7 +178,8 @@ Our names:
 
 | Name | Owner | Resolver |
 |---|---|---|
-| `vero.eth` | `0x05A6307b18F167f8074Af19702E692AF3701CB91` | `0xd186E6E71988457C2E2847CE1fA5d16468A4E0a3` |
+| `vero.eth` (Sepolia) | `0x05A6307b18F167f8074Af19702E692AF3701CB91` | `0xd186E6E71988457C2E2847CE1fA5d16468A4E0a3` |
+| `verocheck.eth` (mainnet) | `0x9Af0E8f0017100524a7B25AB2966259e0698e24a` (Giacomo's Rabby wallet) | `0xe38965a2B0bAf653A1e0fC0AeaC461E24731b8DF` (all roles to the owner only) |
 
 How things work (all verified on Sepolia):
 - **Read**: `publicClient.getEnsText({ name: normalize(name), key })` works through the Universal Resolver.
@@ -193,11 +196,10 @@ How things work (all verified on Sepolia):
 - Note when the AI explanation is missing, by cause: minute limit ("try again in a minute"), daily limit per IP or global ("paused for today"), error or no AI ("not available right now"); always "The verdict isn't affected: it comes from the official records."
 - Page rules: minimal black and white, the only colors are the verdicts'; Geist; one text size (16px) and one line height for everything except the "vero" wordmark and the bottom line "Demo on Sepolia testnet · … · GitHub" (13px, #525252); hierarchy only through weight (600/700) and color (#0A0A0A, #525252, verdict colors). Text from the server is inserted as text, never HTML.
 - LLM rules: see §2 (only adds alarms; explanation uses only facts from the message and the records; "doesn't use X's official channels", never "not from X").
-- Mainnet: ENSv2 is live on mainnet since Oct 27, 2026. Decision (Dec 4): only Vero's agent name `verocheck.eth` goes on mainnet (registered for 12 months, ENSIP-26 records); organizations and `verified-orgs` stay on Sepolia.
+- Mainnet: ENSv2 is live on mainnet since Oct 27, 2026. Decision (Dec 4): only Vero's agent name goes on mainnet; organizations and `verified-orgs` stay on Sepolia. ✅ Done Dec 5: `verocheck.eth` registered for 12 months, owned by Giacomo's Rabby wallet, its own resolver, 4 records (`description`, `agent-context`, `agent-endpoint[mcp]`, `agent-endpoint[web]`), with `scripts/register-identity.js` (rehearsed on Sepolia first). The script's key paid and wrote the records, then revoked all its roles and sent the leftover ETH and USDC back: it has no powers left. We didn't use the ENS app because it asks to sign a "Smart Sessions" permission with a SUDO policy that never expires. The identity network now defaults to mainnet: page, `/api/agent` and `examples/payment-agent.js` find Vero there.
 - Next, in order:
   1. Single text size: CSS updated, check it in the browser.
   2. Brick 10: run the attack and restore on Sepolia, check page and MCP online.
-- Mainnet preparation done (§6). To decide before registering `verocheck.eth`: how to handle its mainnet key and the real USDC.
 
 ## 7. The plan — bricks in order
 
