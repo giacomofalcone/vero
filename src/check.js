@@ -11,6 +11,8 @@ import { llmAvailable, understand, explain } from './llm.js'
 // Options:
 //   org        force the organization: an ENS name ("demobank.eth") or the name it claims ("Demo Bank").
 //              Never replaced by another organization: if the name matches no verified one -> caution.
+//   contacts   true -> a text that is exactly an organization's name gives a contacts card
+//              ({ contacts: true, ... }, no verdict) instead of a verdict. Only the site passes it.
 //   useLlm     false -> deterministic verdict only
 //   allowLlm   async () => boolean, asked right before spending LLM calls (global budget)
 //   cache      store with get/set; results are keyed by the message AND the records read now,
@@ -58,7 +60,7 @@ function contactsCard({ org, matched, wanted }, history, verified) {
 }
 
 async function check(text, {
-  org: orgName, useLlm = true, allowLlm = async () => true, cache = null, cacheSeconds = 600, store,
+  org: orgName, contacts = false, useLlm = true, allowLlm = async () => true, cache = null, cacheSeconds = 600, store,
   readRecords = getRecords, readHistory = (name) => readEnsHistory(name, store), now = Math.floor(Date.now() / 1000),
 } = {}) {
   // The history couldn't be read -> null (caution), never an error for the whole check.
@@ -89,7 +91,8 @@ async function check(text, {
   }
 
   // The whole text is just an organization's name: a contacts card, not a verdict (no LLM).
-  const named = !claim && findNamed(text, orgs)
+  // Only when the caller asks for it (the site): the CLI and the MCP tool always get a verdict.
+  const named = contacts && !claim && findNamed(text, orgs)
   if (named) {
     await loadHistory(named.org.name)
     const card = contactsCard(named, history, verified)

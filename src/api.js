@@ -35,6 +35,7 @@ export async function handleCheck(request) {
   try {
     const ipLimit = await countCheck(store, clientIp(request)) // null, 'minute' or 'day'
     const result = await checkMessage(message, {
+      contacts: true,
       useLlm: !ipLimit,
       allowLlm: () => takeLlmBudget(store),
       cache: store,

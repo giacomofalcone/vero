@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { checkMessage } from '../src/check.js'
 import { toView } from '../src/api.js'
+import { toolOutput } from '../src/mcp.js'
 
 // Fake records and histories instead of ENS: no network. Times in seconds.
 const NOW = 1_800_000_000
@@ -39,8 +40,22 @@ function run(text, { writes = WRITES, resolverAt = OLD, ...options } = {}) {
     resolver: RESOLVER, resolvers: [{ resolver: RESOLVER, time: resolverAt }], writes: writes[name] ?? [],
   })
   const allowLlm = async () => { throw new Error('the contacts card must not use the LLM budget') }
-  return checkMessage(text, { readRecords, readHistory, allowLlm, now: NOW, ...options })
+  return checkMessage(text, { contacts: true, readRecords, readHistory, allowLlm, now: NOW, ...options })
 }
+
+test('without the contacts option, "Demo Bank" gets a normal verdict with checks', async () => {
+  const r = await run('Demo Bank', { contacts: false, useLlm: false })
+  assert.notEqual(r.contacts, true)
+  assert.equal(r.verdict, 'caution')
+  assert.ok(Array.isArray(r.checks))
+})
+
+test('the MCP tool output on "Demo Bank" does not fail', async () => {
+  const r = await run('Demo Bank', { contacts: false, useLlm: false })
+  const out = toolOutput(r)
+  assert.equal(out.verdict, 'caution')
+  assert.equal(out.organization.ens, 'demobank.eth')
+})
 
 for (const text of ['Demo Bank', 'demo bank', 'DemoBank', 'demobank.eth', '  Demo   Bank!  ']) {
   test(`"${text}" -> contacts card`, async () => {
@@ -85,6 +100,7 @@ test('new resolver, new display name or unreadable history -> normal flow', asyn
   assert.equal((await run('DemoBank', { writes: renamed })).contacts, true) // the sender is old
 
   const r = await checkMessage('Demo Bank', {
+    contacts: true,
     readRecords: async (name) => latest(WRITES[name] ?? []),
     readHistory: async () => { throw new Error('logs unavailable') },
     now: NOW,
