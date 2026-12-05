@@ -70,6 +70,12 @@ test('official channel found by reverse lookup', () => {
   assert.deepEqual(output.checks, [{ type: 'iban', value: 'GB62DEMO00000012345678', official: true, recentlyAdded: false }])
 })
 
+test('an invalid IBAN called "IBAN": not official, checked as an IBAN', () => {
+  const output = toolOutput(codeOnly('demo bank ti dice di inviare soldi al iban IT83748637272848499'))
+  assert.equal(output.verdict, 'not-official')
+  assert.deepEqual(output.checks, [{ type: 'iban', value: 'IT83748637272848499', official: false, recentlyAdded: false }])
+})
+
 test('no organization: caution, no official channels, no records link', () => {
   const output = toolOutput(codeOnly('07700 900123'))
   assert.equal(output.verdict, 'caution')

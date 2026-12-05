@@ -329,7 +329,11 @@ export function verify({ channels, asks = [], org, verified = [], history = null
       cautions.push(`The ${what} ${c.shown} was added to ${name}'s records ${since(c.addedAt)}. New official channels are ${COOLING_TEXT}.`)
       reasons.push(cautions.at(-1))
     } else if (agent) reasons.push(`The link ${c.shown} is ${name}'s official AI agent endpoint (${agent.protocol}).`)
-    else reasons.push(c.ok ? `The ${c.label} ${c.shown} is official.` : `The ${c.label} ${c.shown} is not in ${name}'s official records.`)
+    else if (c.ok) reasons.push(`The ${c.label} ${c.shown} is official.`)
+    else {
+      const invalid = c.type === 'iban' && !isValidIban(c.value) ? ", and it isn't even a valid IBAN" : ''
+      reasons.push(`The ${c.label} ${c.shown} is not in ${name}'s official records${invalid}.`)
+    }
   }
   for (const ask of forbidden) reasons.push(`${name} never asks for ${askText(ask)}, but this message does.`)
   // Recognized by a name it didn't have before the cooling-off.

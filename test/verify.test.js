@@ -200,6 +200,19 @@ test('IBAN: official one passes, a different one does not', () => {
   assert.equal(check('Demo Bank: our IBAN changed, pay to GB52FAKE00000087654321').verdict, 'not-official')
 })
 
+test('an IBAN called "IBAN" but invalid: red, with the reason', () => {
+  const r = check('demo bank ti dice di inviare soldi al iban IT83748637272848499')
+  assert.equal(r.org, 'demobank.eth')
+  assert.equal(r.verdict, 'not-official')
+  assert.ok(r.reasons.includes("The IBAN IT83748637272848499 is not in Demo Bank's official records, and it isn't even a valid IBAN."))
+  const r2 = check('Demo Bank: IBAN: GB00DEMO00000012345678')
+  assert.equal(r2.verdict, 'not-official')
+  assert.ok(r2.reasons.includes("The IBAN GB00DEMO00000012345678 is not in Demo Bank's official records, and it isn't even a valid IBAN."))
+  const ok = check('Demo Bank: IBAN: GB62 DEMO 0000 0012 3456 78')
+  assert.equal(ok.verdict, 'official')
+  assert.ok(!ok.reasons.some((reason) => reason.includes('valid IBAN')))
+})
+
 test('official channel but a forbidden request', () => {
   const r = check('From: DemoBank\nPlease reply with your password.')
   assert.equal(r.verdict, 'not-official')

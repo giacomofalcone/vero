@@ -9,7 +9,8 @@ const URL_RE = /(?:https?:\/\/|www\.)[^\s<>"']+/giu
 const EMAIL_RE = /[\p{L}\p{N}._%+-]+@((?:[\p{L}\p{N}-]+\.)+\p{L}{2,})/gu
 const ADDRESS_RE = /(?<![\p{L}\p{N}])0x[0-9a-f]{40}(?![\p{L}\p{N}])/giu
 const DOMAIN_RE = /(?<![\p{L}\p{N}@._-])((?:[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?\.)+\p{L}{2,})(?![\p{L}\p{N}-])(?:\/[^\s<>"']*)?/gu
-const IBAN_RE = /(?<![\p{L}\p{N}])[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,3})?(?![\p{L}\p{N}])/giu
+// Optionally preceded by the word "IBAN" ("IBAN IT83...", "iban: GB00..."): then it counts even if invalid.
+const IBAN_RE = /(?<![\p{L}\p{N}])(?:(iban)(?:[ \t]*:[ \t]*|[ \t]+))?([A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,3})?)(?![\p{L}\p{N}])/giu
 const PHONE_RE = /(?<![\p{L}\p{N}+])\+?\(?\d[\d ()-]{5,}\d(?![\p{L}\p{N}])/gu
 
 // What a message may ask for, named like the tokens of the `never-asks` record.
@@ -142,9 +143,12 @@ export function extract(message) {
     const tld = host.split('.').pop().toLowerCase()
     return NOT_TLDS.has(tld) ? null : [normalizeHost(host), host]
   }, domains)
-  text = take(text, IBAN_RE, (raw) => {
+  // A string shaped like an IBAN counts if it is valid, or if the message calls it an IBAN:
+  // an invalid one can't be official, so verify() reports it (isValidIban tells it apart).
+  // Without the word, an invalid one is ignored: it's probably a code or a reference.
+  text = take(text, IBAN_RE, (_, word, raw) => {
     const iban = normalizeIban(raw)
-    return isValidIban(iban) ? [iban, raw] : null
+    return word || isValidIban(iban) ? [iban, raw] : null
   }, ibans)
   take(text, PHONE_RE, (raw) => [normalizePhone(raw), raw], phones)
 

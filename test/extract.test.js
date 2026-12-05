@@ -55,6 +55,20 @@ test('IBAN with a wrong check digit is ignored', () => {
   assert.equal(isValidIban('GB62DEMO00000012345678'), true)
 })
 
+test('a string called "IBAN" counts even if invalid, and is not read as a phone', () => {
+  const r = extract('demo bank ti dice di inviare soldi al iban IT83748637272848499')
+  assert.deepEqual(r.ibans, ['IT83748637272848499'])
+  assert.equal(r.written.IT83748637272848499, 'IT83748637272848499')
+  assert.deepEqual(r.phones, [])
+  assert.deepEqual(extract('Demo Bank: IBAN: gb00 demo 0000 0012 3456 78').ibans, ['GB00DEMO00000012345678'])
+})
+
+test('an invalid IBAN-shaped code without the word "IBAN" is ignored', () => {
+  const r = extract('ref AB12345678901234')
+  assert.deepEqual(r.ibans, [])
+  assert.deepEqual(r.phones, [])
+})
+
 test('phone formats are normalized', () => {
   const r = extract('Call +44 20 7946 0123, 0044 20 7946 0123, +44 (0)20 7946 0123 or (020) 7946-0123.')
   assert.deepEqual(r.phones, ['+442079460123', '02079460123'])
