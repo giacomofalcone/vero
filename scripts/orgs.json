@@ -8,7 +8,8 @@
   },
   "agent": {
     "records": {
-      "agent-context": "Vero checks whether a counterparty uses the official channels an organization publishes in its ENS name. MCP tool verify_counterparty: counterparty (agent endpoint, link, email, phone, IBAN, 0x address or a whole message) and optional organization. Read-only and deterministic.",
+      "description": "Vero checks whether a message, link, phone number, IBAN or AI agent uses the official channels of the organization it claims to be, as published by that organization in ENS.",
+      "agent-context": "Vero verifies counterparties against the official channels organizations publish in their own ENS names. MCP tool verify_counterparty(counterparty, organization?): counterparty is an agent endpoint, link, email, phone, IBAN, 0x address or a whole message. Returns official, not-official or caution, with reasons and the official channels. Read-only and deterministic. Demo organizations on Sepolia.",
       "agent-endpoint[mcp]": "https://vero-lilac.vercel.app/api/mcp",
       "agent-endpoint[web]": "https://vero-lilac.vercel.app"
     }

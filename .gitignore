@@ -1,3 +1,4 @@
 node_modules/
 wallets.json
+wallets.mainnet.json
 .env
