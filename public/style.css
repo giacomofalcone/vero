@@ -123,6 +123,9 @@ button.primary:focus-visible { outline: 2px solid var(--text); outline-offset: 2
 .green .band  { color: #067647; background: #ECFDF3; border-color: #ABEFC6; }
 .yellow .band { color: #B54708; background: #FFFAEB; border-color: #FEDF89; }
 
+.contacts .band { color: var(--text); border-color: var(--border); }
+.contacts .channels + .text { margin-top: 16px; }
+
 .card-body { padding: 20px; }
 .text { margin: 0; }
 .note { margin: 12px 0 0; color: var(--muted); }

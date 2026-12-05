@@ -43,7 +43,26 @@ function showError(message) {
   errorBox.hidden = false
 }
 
+// A company name was typed: its official contacts, no verdict and no verdict colors.
+function renderContacts(data) {
+  const title = el('h2', { tabindex: '-1' }, `${data.orgDisplay}'s official contacts`)
+  const rows = data.officialChannels.flatMap(({ label, value }) => [el('dt', {}, label), el('dd', {}, value)])
+  const source = el('p', { class: 'source' }, `Published by ${data.orgDisplay} in ${data.org}`)
+  if (data.resolverUrl) {
+    source.append(' · ', el('a', { href: data.resolverUrl, target: '_blank', rel: 'noopener noreferrer' }, 'View on Etherscan'))
+  }
+  const body = el('div', { class: 'card-body' },
+    el('dl', { class: 'channels' }, ...rows),
+    data.reminder ? el('p', { class: 'text' }, data.reminder) : null,
+    source)
+  result.replaceChildren(el('article', { class: 'card contacts' }, el('div', { class: 'band' }, el('div', {}, title)), body))
+  result.hidden = false
+  document.body.classList.add('has-result')
+  title.focus()
+}
+
 function render(data) {
+  if (data.kind === 'contacts') return renderContacts(data)
   const tone = TONES[data.verdict]
   const title = el('h2', { tabindex: '-1' }, TITLES[data.verdict])
   const who = data.org

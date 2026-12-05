@@ -28,6 +28,35 @@ export async function checkMessage(text, options = {}) {
   return { ...result, orgVerified: Boolean(result.org) && result.verifiedOrgs.includes(result.org) }
 }
 
+// "  Demo  Bank. " -> "demo bank"
+const cleanName = (s) => s.trim().toLowerCase().replace(/\s+/g, ' ').replace(/[\s.,;:!?]+$/, '')
+
+// The organization whose display name, SMS sender or ENS name is exactly the whole text, or null.
+function findNamed(text, orgs) {
+  const wanted = cleanName(text)
+  if (!wanted) return null
+  for (const org of orgs) {
+    const { display, sms } = org.records
+    if (org.name === wanted) return { org, matched: 'ens', wanted }
+    if (display && cleanName(display) === wanted) return { org, matched: 'display', wanted }
+    if (list(sms).some((s) => cleanName(s) === wanted)) return { org, matched: 'sms', wanted }
+  }
+  return null
+}
+
+// The contacts card, only if the normal check would show this organization's channels as official:
+// verified (since before the cooling-off), history read, no recent resolver change, and the name
+// it was found by is not new. Otherwise null (normal flow, with the reason).
+function contactsCard({ org, matched, wanted }, history, verified) {
+  const cooling = history.records[org.name]
+  if (history.unavailable || !cooling || cooling.resolverSince != null || !verified.includes(org.name)) return null
+  const records = trustedRecords(org.records, cooling)
+  if (!records) return null
+  if (matched === 'display' && cleanName(cooling.base.display || '') !== cleanName(org.records.display)) return null
+  if (matched === 'sms' && !list(records.sms).some((s) => cleanName(s) === wanted)) return null // a new sender
+  return { contacts: true, org: org.name, orgDisplay: org.records.display || org.name, orgRecords: records }
+}
+
 async function check(text, {
   org: orgName, useLlm = true, allowLlm = async () => true, cache = null, cacheSeconds = 600, store,
   readRecords = getRecords, readHistory = (name) => readEnsHistory(name, store), now = Math.floor(Date.now() / 1000),
@@ -57,6 +86,14 @@ async function check(text, {
   const loadHistory = async (name) => {
     const records = orgs.find((o) => o.name === name)?.records
     if (records && !(name in history.records)) history.records[name] = await historyOf(name, records)
+  }
+
+  // The whole text is just an organization's name: a contacts card, not a verdict (no LLM).
+  const named = !claim && findNamed(text, orgs)
+  if (named) {
+    await loadHistory(named.org.name)
+    const card = contactsCard(named, history, verified)
+    if (card) return { ...card, verifiedOrgs: verified, llm: 'off' }
   }
 
   const { asks, ...channels } = extract(text)

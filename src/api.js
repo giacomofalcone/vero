@@ -4,7 +4,7 @@ import { client, getRecords } from './ens.js'
 import { ORGS_NET, IDENTITY_NET } from './network.js'
 import { checkMessage } from './check.js'
 import { llmAvailable } from './llm.js'
-import { list, askText, displayPhone, agentEndpoints } from './verify.js'
+import { list, askText, displayPhone, agentEndpoints, neverAsksReminder } from './verify.js'
 import { LIMITS, countCheck, takeLlmBudget } from './limits.js'
 import { createStore } from './store.js'
 import { registrationKey, registrationKeysIn, registrationFile } from './erc8004.js'
@@ -115,6 +115,7 @@ const NOTES = {
 // What the page shows. Everything except `explanation` is produced by code.
 export function toView(result, resolverAddress = null) {
   const records = result.orgRecords
+  if (result.contacts) return contactsView(result, resolverAddress)
   return {
     verdict: result.verdict,
     org: result.org,
@@ -125,6 +126,21 @@ export function toView(result, resolverAddress = null) {
     officialChannels: records ? officialChannels(records) : [],
     resolverUrl: resolverAddress ? `${ORGS_NET.explorer}/address/${resolverAddress}` : null,
     note: NOTES[result.llm] || null,
+  }
+}
+
+// The contacts card (a company name was typed): its official channels, no verdict.
+// Built from the same trusted records as the verdict view, so nothing still in its cooling-off shows.
+function contactsView(result, resolverAddress) {
+  const records = result.orgRecords
+  const neverAsks = list(records['never-asks']).map((t) => t.toLowerCase())
+  return {
+    kind: 'contacts',
+    org: result.org,
+    orgDisplay: result.orgDisplay,
+    officialChannels: officialChannels(records).filter(({ label }) => label !== 'Never asks for'),
+    reminder: neverAsksReminder(result.orgDisplay, neverAsks),
+    resolverUrl: resolverAddress ? `${ORGS_NET.explorer}/address/${resolverAddress}` : null,
   }
 }
 
