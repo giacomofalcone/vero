@@ -1,32 +1,64 @@
-// Demo payment agent: before paying, it finds Vero by its ENS name and asks it whether the
-// counterparty's agent endpoint and IBAN are official. A simulation: nothing is ever paid.
-// Read-only: no keys, no LLM.
+// Demo payment agent: before paying, it finds Vero by its ENS name, checks Vero's ERC-8004
+// identity in both directions, and asks Vero whether the counterparty's agent endpoint and IBAN
+// are official. A simulation: nothing is ever paid. Read-only: no keys, no LLM.
 //
-// Usage: node examples/payment-agent.js [--endpoint <Vero MCP url>]
-//   --endpoint  skip the ENS lookup (e.g. http://127.0.0.1:3000/api/mcp for the local server)
+// Usage: node examples/payment-agent.js [--endpoint <Vero MCP url> | --from-registry <agentId>]
+//   --endpoint       skip the ENS lookup and the identity check (e.g. http://127.0.0.1:3000/api/mcp
+//                    for the local server)
+//   --from-registry  start from the ERC-8004 registry instead of the name (the direction ENSIP-25
+//                    defines): tokenURI -> file -> ENS name -> ENSIP-25 record -> MCP endpoint
+//                    from the ENS record
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { getRecords } from '../src/ens.js'
 import { IDENTITY_NET } from '../src/network.js'
+import { verifyAgentIdentity, verifyFromRegistry } from '../src/identity.js'
 
 const FAKE = { endpoint: 'https://demobank-support.agents.example/mcp', iban: 'GB04DEMO00000087654321' } // fictional, valid checksum
 const REAL = { endpoint: 'https://demobank.agents.example/mcp', iban: 'GB62DEMO00000012345678' }
 
 const args = process.argv.slice(2)
-const flag = args.indexOf('--endpoint')
-const override = flag >= 0 ? args[flag + 1] : null
+const option = (flag) => {
+  const i = args.indexOf(flag)
+  if (i < 0) return null
+  if (!args[i + 1] || args[i + 1].startsWith('--')) throw new Error(`${flag} needs a value`)
+  return args[i + 1]
+}
 
-// 1. Find Vero by name (ENSIP-26 record agent-endpoint[mcp]).
+// Print an identity check; stop the agent if it doesn't pass (it asks Vero nothing).
+function showIdentity(identity, name) {
+  if (!identity) throw new Error(`⚠️  Vero's identity could not be verified: ${name} cites no ERC-8004 registration. The agent stops.`)
+  if (identity.agentId != null) console.log(`   ERC-8004: agent ${identity.agentId} in the IdentityRegistry on ${IDENTITY_NET.label}`)
+  for (const c of identity.checks) console.log(`     ${c.ok ? '✅' : '❌'} ${c.label}${c.ok ? '' : `: ${c.reason}`}`)
+  if (!identity.verified) {
+    const reason = identity.checks.filter((c) => !c.ok).map((c) => c.reason).join('; ')
+    throw new Error(`⚠️  Vero's identity could not be verified: ${reason}. The agent stops: it asks Vero nothing.`)
+  }
+}
+
+// 1. Find Vero: by name (ENSIP-26 record agent-endpoint[mcp]), or from the ERC-8004 registry.
 async function findVero() {
+  const override = option('--endpoint')
+  const agentId = option('--from-registry')
+  if (override && agentId) throw new Error('use --endpoint or --from-registry, not both')
   if (override) {
-    console.log(`1. Vero's MCP endpoint (from --endpoint, not from ENS): ${override}`)
+    console.log(`1. Vero's MCP endpoint (from --endpoint, not from ENS; identity not checked): ${override}`)
     return override
+  }
+  if (agentId) {
+    console.log(`1. Found Vero in the ERC-8004 registry: agent ${agentId} on ${IDENTITY_NET.label}`)
+    const identity = await verifyFromRegistry(agentId)
+    if (identity.name) console.log(`   its registration file names the ENS name ${identity.name}`)
+    showIdentity(identity, identity.name)
+    console.log(`   agent-endpoint[mcp] = ${identity.endpoint}  (from the ENS record)`)
+    return identity.endpoint
   }
   const name = IDENTITY_NET.agentName
   const { 'agent-endpoint[mcp]': endpoint } = await getRecords(name, ['agent-endpoint[mcp]'])
   if (!endpoint) throw new Error(`${name} has no agent-endpoint[mcp] record on ${IDENTITY_NET.label} yet.`)
   console.log(`1. Found Vero by its ENS name: ${name} (${IDENTITY_NET.label})`)
   console.log(`   agent-endpoint[mcp] = ${endpoint}`)
+  showIdentity(await verifyAgentIdentity(name), name)
   return endpoint
 }
 
@@ -59,6 +91,7 @@ try {
   await handle(vero, '3. Same request from the official agent, to the official IBAN', REAL)
   await vero.close()
 } catch (e) {
-  console.error(`\n❌ ${e.shortMessage || e.message}`)
+  const text = e.shortMessage || e.message
+  console.error(`\n${text.startsWith('⚠️') ? text : `❌ ${text}`}`)
   process.exit(1)
 }

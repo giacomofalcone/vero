@@ -8,7 +8,7 @@ const clientFor = (net) => createPublicClient({ chain: net.chain, transport: htt
 
 // The organizations' network: demo organizations and the verified-orgs list.
 export const client = clientFor(ORGS_NET)
-const identityClient = IDENTITY_NET.name === ORGS_NET.name ? client : clientFor(IDENTITY_NET)
+export const identityClient = IDENTITY_NET.name === ORGS_NET.name ? client : clientFor(IDENTITY_NET)
 
 // Vero's own agent name is read on the identity network, every other name on the organizations' one.
 const clientForName = (name) => (name === IDENTITY_NET.agentName ? identityClient : client)

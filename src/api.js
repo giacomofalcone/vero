@@ -8,6 +8,7 @@ import { list, askText, displayPhone, agentEndpoints } from './verify.js'
 import { LIMITS, countCheck, takeLlmBudget } from './limits.js'
 import { createStore } from './store.js'
 import { registrationKey, registrationKeysIn, registrationFile } from './erc8004.js'
+import { verifyAgentIdentity } from './identity.js'
 
 // Shared with src/mcp.js: the site and the MCP tool count checks against the same per-IP limits.
 export const store = createStore()
@@ -62,15 +63,20 @@ export async function handleHealth() {
 
 // GET /api/agent  how AI agents find Vero: its ENS name (from the configuration) and its
 // ENSIP-26 endpoints, read live from ENS. If ENS can't be read, the name alone.
+// erc8004: its ERC-8004 identity checked in both directions (src/identity.js; never throws),
+// null if the name cites no registration.
 export async function handleAgent() {
-  const agent = { name: IDENTITY_NET.agentName, network: IDENTITY_NET.label, mcp: null, web: null }
-  try {
-    const records = await getRecords(agent.name, ['agent-endpoint[mcp]', 'agent-endpoint[web]'])
-    agent.mcp = records['agent-endpoint[mcp]'] || null
-    agent.web = records['agent-endpoint[web]'] || null
-  } catch (e) {
-    console.error('agent records read failed:', e)
-  }
+  const agent = { name: IDENTITY_NET.agentName, network: IDENTITY_NET.label, mcp: null, web: null, erc8004: null }
+  const [records, identity] = await Promise.all([
+    getRecords(agent.name, ['agent-endpoint[mcp]', 'agent-endpoint[web]']).catch((e) => {
+      console.error('agent records read failed:', e)
+      return {}
+    }),
+    verifyAgentIdentity(agent.name),
+  ])
+  agent.mcp = records['agent-endpoint[mcp]'] || null
+  agent.web = records['agent-endpoint[web]'] || null
+  agent.erc8004 = identity
   return json(agent)
 }
 
