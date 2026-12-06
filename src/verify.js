@@ -158,11 +158,15 @@ export function isOfficial(type, value, records) {
 
 // "Demo Bank never asks for your PIN, one-time codes or crypto payments."
 export function neverAsksReminder(name, neverAsks) {
-  const items = neverAsks.map(askText)
-  if (items.length === 0) return null
-  const text = items.length === 1 ? items[0] : `${items.slice(0, -1).join(', ')} or ${items.at(-1)}`
-  return `${name} never asks for ${text}.`
+  return neverAsks.length === 0 ? null : `${name} never asks for ${joinOr(neverAsks.map(askText))}.`
 }
+
+// ['a', 'b', 'c'] -> "a, b or c"
+const joinOr = (items) => items.length === 1 ? items[0] : `${items.slice(0, -1).join(', ')} or ${items.at(-1)}`
+
+// Secrets a message should never get without a check, even when the organization doesn't list them
+// in `never-asks` (payment and crypto excluded: some organizations do ask for those).
+const SENSITIVE_ASKS = ['password', 'pin', 'otp', 'card-details', 'seed-phrase', 'private-key', 'remote-access']
 
 // How a channel appears in the message. Lookalike unicode domains also show their punycode
 // form, so they don't look identical to the real one. Phone numbers written without spaces
@@ -348,6 +352,11 @@ export function verify({ channels, asks = [], org, verified = [], history = null
     }
   }
   for (const ask of forbidden) reasons.push(`${name} never asks for ${askText(ask)}, but this message does.`)
+  // A secret the organization doesn't list in never-asks: never green.
+  const unlisted = asks.filter((ask) => SENSITIVE_ASKS.includes(ask) && !neverAsks.includes(ask))
+  if (unlisted.length > 0) {
+    cautions.push(`This message asks for ${joinOr(unlisted.map(askText))}. Before you give ${unlisted.length === 1 ? 'it' : 'them'}, contact ${name} through its official channels.`)
+  }
   // Recognized by a name it didn't have before the cooling-off.
   if (cooling && org.matched === 'display' && compact(cooling.base.display || '') !== compact(r.display || '')) {
     const set = cooling.changes.filter((c) => c.key === 'display').at(-1)?.time

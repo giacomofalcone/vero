@@ -524,3 +524,17 @@ test('requests: verdicts without AI on official channels', () => {
   assert.equal(verdict('DemoPost: your parcel was delivered today. There is nothing to pay. Track it at demopost.example'), 'official')
   assert.equal(verdict('DemoPost: your parcel is on its way, no fees. Details: demopost.example'), 'official')
 })
+
+test('a secret the organization does not list in never-asks: never green', () => {
+  const ORGS = [DEMOBANK, DEMOPOST, DEMOEXCHANGE]
+  const r = check('Demo Bank: your card is blocked. Call +44 20 7946 0123 and confirm your card number and CVV.', ALL, ORGS)
+  assert.equal(r.verdict, 'caution')
+  assert.ok(r.reasons.includes('This message asks for your card details. Before you give it, contact Demo Bank through its official channels.'))
+  assert.equal(check('Demo Bank: your card has been blocked. Call us on +44 20 7946 0123 and confirm your card number, expiry date and CVV.', ALL, ORGS).verdict, 'caution')
+  // Listed in never-asks: red, as before.
+  assert.equal(check('Demo Post: confirm your card number at demopost.example', ALL, ORGS).verdict, 'not-official')
+  // An unofficial channel stays red.
+  assert.equal(check('Demo Bank: call +44 20 7946 0999 and confirm your card number.', ALL, ORGS).verdict, 'not-official')
+  // Payment is not a secret: an organization may ask for it.
+  assert.equal(check('Demo Bank: please pay your invoice to IBAN GB62 DEMO 0000 0012 3456 78', ALL, ORGS).verdict, 'official')
+})
