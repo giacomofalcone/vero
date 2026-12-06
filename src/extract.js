@@ -25,8 +25,19 @@ const ASKS = {
   'card-details': /\bcard (?:number|details)\b|\bcvv\b|\bcvc\b|\bexpiry date\b|\b(?:dati|numero) della carta\b/i,
   payment: /\bpay\b|\bfees?\b|\bcustoms (?:charge|duty|duties)\b|\bpaga(?:re)?\b/i,
 }
-// Sentences like "we will never ask for your PIN" are not requests.
-const NEGATION = /\b(?:never|not|don't|won't|mai|non)\b/i
+// A message is cut into parts at . ! ? : ; and new lines, and before "but", "however", "ma", "però".
+const PART_SPLIT = /(?<=[.!?:;\n])|(?=(?<![\p{L}\p{N}])(?:but|however|ma|però)(?![\p{L}\p{N}]))/iu
+// A part is not a request only if a negation governs a verb of asking or giving ("we will never
+// ask you", "don't share it", "non chiederemo"): at most 3 words in between, no comma crossed.
+const NEGATION = /^(?:never|not|don't|doesn't|won't|can't|cannot|shouldn't|mai|non)$/
+// "Don't forget to read us the code" and "don't hesitate to send" are requests.
+const NOT_A_NEGATION = /^(?:forget|hesitate|delay|dimentic|scord|esit)/
+// Verbs that hand something over (the OTP rule) ...
+const GIVE_VERB = /^(?:read|reading|tell|telling|give|giving|send|sending|share|sharing|reply|replying|forward|forwarding|provide|providing|dictate|dictating|say|saying|leggi|leggere|leggerlo|leggercelo|dicci|dire|dirlo|dircelo|dacci|dare|darlo|darcelo|comunic\p{L}*|invi\p{L}*|mand\p{L}*|inoltr\p{L}*|condivid\p{L}*|fornisc\p{L}*|fornir\p{L}*|dett[ai]\p{L}*|rispond\p{L}*)$/u
+// ... and verbs of asking or typing it in (only for negations: "we will never ask", "never enter your PIN").
+const ASK_VERB = /^(?:ask|asks|asked|asking|request|requests|requesting|reveal|revealing|disclose|disclosing|enter|entering|type|typing|chied\p{L}*|richied\p{L}*|rivel\p{L}*)$/u
+// "No fees", "nothing to pay": said to reassure, not asking for a payment.
+const NOT_PAYING = /\b(?:no (?:fees?|charges?|costs?|payment)|nothing (?:more )?to pay|free of charge|without (?:any )?(?:fees?|charges?|costs?)|(?:nulla|niente) da pagare|senza (?:costi|spese))\b/giu
 
 // Common file extensions that look like domains ("report.pdf") but aren't.
 const NOT_TLDS = new Set(['txt', 'pdf', 'doc', 'docx', 'xls', 'xlsx', 'csv', 'jpg', 'jpeg', 'png', 'gif', 'js', 'html', 'htm'])
@@ -91,9 +102,40 @@ export function isValidIban(iban) {
 }
 
 // Keyword-based: which `never-asks` tokens the message asks for, e.g. ['otp'].
+// A code sent to the reader ("your one-time code is 482913") is not a request: 'otp' counts only if
+// a part that isn't negated also asks to hand something over ("read us", "give it to them").
 export function findAsks(text) {
-  const sentences = text.split(/(?<=[.!?\n])/).filter((s) => !NEGATION.test(s))
-  return Object.keys(ASKS).filter((ask) => sentences.some((s) => ASKS[ask].test(s)))
+  const parts = text.split(PART_SPLIT).map((p) => p.replace(NOT_PAYING, ' ')).filter((p) => !negatesRequest(p))
+  const asks = Object.keys(ASKS).filter((ask) => parts.some((p) => ASKS[ask].test(p)))
+  const handsOver = parts.some((p) => words(p).some(({ word }) => GIVE_VERB.test(word)))
+  return asks.filter((ask) => ask !== 'otp' || handsOver)
+}
+
+// Which `never-asks` topics a short text mentions, with no rule about negations or verbs.
+export function askKeywords(text) {
+  return Object.keys(ASKS).filter((ask) => ASKS[ask].test(text))
+}
+
+// The words of a part, lowercased, punctuation trimmed; comma = the word is followed by a comma.
+function words(part) {
+  return part.split(/\s+/).filter(Boolean).map((raw) => ({
+    word: raw.toLowerCase().replaceAll('’', "'").replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ''),
+    comma: /,\W*$/.test(raw),
+  }))
+}
+
+// True if a negation governs a verb of asking or giving: "we will never ask you for", "don't share it".
+function negatesRequest(part) {
+  const w = words(part)
+  return w.some(({ word, comma }, i) => {
+    if (!NEGATION.test(word) || comma) return false
+    for (let j = i + 1; j <= i + 4 && j < w.length; j++) {
+      if (NOT_A_NEGATION.test(w[j].word)) return false
+      if (GIVE_VERB.test(w[j].word) || ASK_VERB.test(w[j].word)) return true
+      if (w[j].comma) return false
+    }
+    return false
+  })
 }
 
 // Replace every match of `re` for which `pick` returns [normalized, asWritten] with spaces,

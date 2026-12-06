@@ -506,3 +506,21 @@ test('two organizations named: the sender, else the first name in the text', () 
   const reversed = check('Demo Bank: we sent your new card with Demo Post. Details at demobank.example', ALL, [DEMOPOST, DEMOEXCHANGE, DEMOBANK])
   assert.equal(reversed.org, 'demobank.eth')
 })
+
+test('requests: verdicts without AI on official channels', () => {
+  const ORGS = [DEMOBANK, DEMOPOST, DEMOEXCHANGE]
+  const verdict = (text) => check(text, ALL, ORGS).verdict
+  // Asking for a secret through an official number is still red.
+  assert.equal(verdict("Demo Bank: call us on +44 20 7946 0123 and don't forget to read us the one-time code we just sent you."), 'not-official')
+  assert.equal(verdict('Demo Bank security team, +44 20 7946 0123. Do not hang up: please tell us your PIN to confirm your identity.'), 'not-official')
+  assert.equal(verdict('Demo Bank: non preoccuparti, comunicaci il codice OTP al 020 7946 0123.'), 'not-official')
+  assert.equal(verdict('Demo Bank: for security reasons do not log out, send us your PIN now at +44 20 7946 0123'), 'not-official')
+  assert.equal(verdict('Demo Bank: your verification code is 123456. Our agent will call you from +44 20 7946 0123: please give it to them.'), 'not-official')
+  // A code sent to the reader, a promise not to ask, "nothing to pay": not requests.
+  assert.equal(verdict('DemoBank: your one-time code is 482913. Never share it with anyone.'), 'caution')
+  assert.equal(verdict("DemoBank: your code is 123456. Don't give it to anyone, not even us."), 'caution')
+  assert.equal(verdict('DemoBank: enter the code 482913 at demobank.example to confirm your login'), 'official')
+  assert.equal(verdict('Demo Bank will never ask you for your PIN, password or one-time codes. Statement at demobank.example'), 'official')
+  assert.equal(verdict('DemoPost: your parcel was delivered today. There is nothing to pay. Track it at demopost.example'), 'official')
+  assert.equal(verdict('DemoPost: your parcel is on its way, no fees. Details: demopost.example'), 'official')
+})

@@ -135,3 +135,34 @@ test('crypto, card and payment requests', () => {
 test('"we will never ask" is not a request', () => {
   assert.deepEqual(extract('Your statement is ready. We will never ask for your PIN or password.').asks, [])
 })
+
+test('a negation hides a request only when it governs a verb of asking or giving', () => {
+  const asks = (text) => extract(text).asks
+  // Negation of something else: still a request.
+  assert.deepEqual(asks("Call us and don't forget to read us the one-time code we just sent you."), ['otp'])
+  assert.deepEqual(asks('Do not hang up: please tell us your PIN to confirm your identity.'), ['pin'])
+  assert.deepEqual(asks('Non preoccuparti, comunicaci il codice OTP.'), ['otp'])
+  assert.deepEqual(asks('For security reasons do not log out, send us your PIN now.'), ['pin'])
+  assert.deepEqual(asks('We never ask for this but please tell us your PIN now.'), ['pin'])
+  // Negation of asking or giving: not a request.
+  assert.deepEqual(asks('Demo Bank will never ask you for your PIN, password or one-time codes.'), [])
+  assert.deepEqual(asks('Non condividere mai il tuo PIN con nessuno.'), [])
+  assert.deepEqual(asks('Non chiederemo mai la tua password.'), [])
+  assert.deepEqual(asks('Never enter your PIN on a link you received.'), [])
+})
+
+test('"no fees" and "nothing to pay" are not payment requests', () => {
+  assert.deepEqual(extract('Your parcel was delivered today. There is nothing to pay.').asks, [])
+  assert.deepEqual(extract('Your parcel is on its way, no fees.').asks, [])
+  assert.deepEqual(extract('Delivery is free of charge, without fees.').asks, [])
+  assert.deepEqual(extract('No fees today. Pay the customs charge at the link.').asks, ['payment'])
+})
+
+test('a one-time code sent to the reader is not a request; asking to hand it over is', () => {
+  const asks = (text) => extract(text).asks
+  assert.deepEqual(asks('Your one-time code is 482913. Never share it with anyone.'), [])
+  assert.deepEqual(asks('Your verification code is 482913. Do not reply to this message.'), [])
+  assert.deepEqual(asks('Enter the one-time code 482913 at demobank.example.'), [])
+  assert.deepEqual(asks('Your verification code is 123456. Our agent will call you: please give it to them.'), ['otp'])
+  assert.deepEqual(asks('Il tuo codice OTP è 482913. Inoltralo al nostro operatore.'), ['otp'])
+})

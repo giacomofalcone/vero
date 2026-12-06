@@ -1,7 +1,7 @@
 // The verdict: compare the channels in a message with an organization's ENS records.
 // Plain deterministic code decides (rules in CLAUDE.md §2 and §5); an LLM never can.
 import { domainToUnicode } from 'node:url'
-import { extract, normalizeHost, normalizeLink, linkHost, normalizePhone, normalizeIban, isValidIban, findAsks } from './extract.js'
+import { extract, normalizeHost, normalizeLink, linkHost, normalizePhone, normalizeIban, isValidIban, askKeywords } from './extract.js'
 
 // The ENS name whose `verified-orgs` record lists the organizations Vero trusts.
 export const REGISTRY = 'vero.eth'
@@ -450,7 +450,7 @@ export function addLlmFindings({ text, channels, asks, org, orgs, verified, unde
     ? { ...merged, channels: mergedChannels, asks: mergedAsks }
     : { ...base, channels, asks }
   // Don't repeat as a warning a request already reported as forbidden (e.g. "Requests PIN").
-  const redFlags = understanding.redFlags.filter((flag) => !findAsks(flag).some((a) => chosen.forbidden.includes(a)))
+  const redFlags = understanding.redFlags.filter((flag) => !askKeywords(flag).some((a) => chosen.forbidden.includes(a)))
   const warnings = redFlags.map((flag) => `Warning sign: ${flag}.`)
   return { ...chosen, redFlags, reasons: [...chosen.reasons, ...warnings] }
 }
