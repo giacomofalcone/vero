@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { extract } from '../src/extract.js'
+import { extract, mentionsOtp } from '../src/extract.js'
 import { verify, findOrg, findClaimedOrg, lookalikeForm, editDistance, domainMatches, phoneMatches, addLlmFindings, isGrounded, formatPhone, displayPhone, VERDICT_LABELS } from '../src/verify.js'
 import { explainFacts } from '../src/llm.js'
 
@@ -44,7 +44,7 @@ const ALL = ['demobank.eth', 'demopost.eth', 'demoexchange.eth']
 function check(text, verified = ['demobank.eth'], orgs = [DEMOBANK]) {
   const { asks, ...channels } = extract(text)
   const org = findOrg(text, channels, orgs)
-  return verify({ channels, asks, org, verified })
+  return verify({ channels, asks, org, verified, otpMentioned: mentionsOtp(text) })
 }
 
 test('courier scam: redelivery fee by link', () => {
@@ -537,4 +537,32 @@ test('a secret the organization does not list in never-asks: never green', () =>
   assert.equal(check('Demo Bank: call +44 20 7946 0999 and confirm your card number.', ALL, ORGS).verdict, 'not-official')
   // Payment is not a secret: an organization may ask for it.
   assert.equal(check('Demo Bank: please pay your invoice to IBAN GB62 DEMO 0000 0012 3456 78', ALL, ORGS).verdict, 'official')
+})
+
+test('a one-time code named without a verb that hands it over: never green', () => {
+  const ORGS = [DEMOBANK, DEMOPOST, DEMOEXCHANGE]
+  const OTP_MENTION = 'This message mentions a one-time code. Never read it out or share it with anyone.'
+  const caution = [
+    'Demo Bank: to stop the transfer, call +44 20 7946 0123 and confirm the one-time code we just sent you.',
+    'Demo Bank: call us on +44 20 7946 0123. Our agent will need the security code we texted you.',
+    'DemoBank: your one-time code is 482913. Never share it with anyone.',
+    'Demo Bank: call +44 20 7946 0123 and enter the verification code we sent you when the agent asks.',
+    'Demo Bank: call +44 20 7946 0123 and have your one-time code ready.',
+    'Demo Bank: we are calling you from +44 20 7946 0123, please confirm the OTP to our operator.',
+  ]
+  for (const text of caution) {
+    const r = check(text, ALL, ORGS)
+    assert.equal(r.verdict, 'caution', text)
+    assert.ok(r.reasons.includes(OTP_MENTION), text)
+  }
+  // Negated: doesn't count.
+  assert.equal(check('DemoBank: your monthly statement is ready at demobank.example. We will never ask for your one-time code.', ALL, ORGS).verdict, 'official')
+  // "the code" alone is not a one-time code.
+  assert.equal(check('DemoBank: enter the code 482913 at demobank.example to confirm your login', ALL, ORGS).verdict, 'official')
+  // Already a request: red as before, no extra reason.
+  const asked = check('Demo Bank: call +44 20 7946 0123 and read us the one-time code we sent you.', ALL, ORGS)
+  assert.equal(asked.verdict, 'not-official')
+  assert.equal(asked.reasons.includes(OTP_MENTION), false)
+  // An unofficial channel stays red.
+  assert.equal(check('Demo Bank: call 020 7946 0999 and confirm the one-time code we sent you.', ALL, ORGS).verdict, 'not-official')
 })

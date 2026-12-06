@@ -1,7 +1,7 @@
 // The verdict: compare the channels in a message with an organization's ENS records.
 // Plain deterministic code decides (rules in CLAUDE.md §2 and §5); an LLM never can.
 import { domainToUnicode } from 'node:url'
-import { extract, normalizeHost, normalizeLink, linkHost, normalizePhone, normalizeIban, isValidIban, askKeywords } from './extract.js'
+import { extract, normalizeHost, normalizeLink, linkHost, normalizePhone, normalizeIban, isValidIban, askKeywords, mentionsOtp } from './extract.js'
 
 // The ENS name whose `verified-orgs` record lists the organizations Vero trusts.
 export const REGISTRY = 'vero.eth'
@@ -167,6 +167,7 @@ const joinOr = (items) => items.length === 1 ? items[0] : `${items.slice(0, -1).
 // Secrets a message should never get without a check, even when the organization doesn't list them
 // in `never-asks` (payment and crypto excluded: some organizations do ask for those).
 const SENSITIVE_ASKS = ['password', 'pin', 'otp', 'card-details', 'seed-phrase', 'private-key', 'remote-access']
+const OTP_MENTION = 'This message mentions a one-time code. Never read it out or share it with anyone.'
 
 // How a channel appears in the message. Lookalike unicode domains also show their punycode
 // form, so they don't look identical to the real one. Phone numbers written without spaces
@@ -300,7 +301,8 @@ export function findOrgByChannels(channels, orgs) {
 //   { now, unavailable, orgsAddedAt: { name: time }, records: { name: { base, changes, resolverSince } | null } }
 //   unavailable: the verified-orgs history couldn't be read; records[name] null: that org's couldn't.
 //   orgsAddedAt: organizations added to verified-orgs during the cooling-off (not in `verified`).
-export function verify({ channels, asks = [], org, verified = [], history = null }) {
+// otpMentioned: the message names a one-time code outside a negation (mentionsOtp in src/extract.js).
+export function verify({ channels, asks = [], org, verified = [], history = null, otpMentioned = false }) {
   const all = channelList(channels)
   if (!org) {
     const shown = all.map(({ type, value }) => shownValue(channels.written, value, type))
@@ -357,6 +359,8 @@ export function verify({ channels, asks = [], org, verified = [], history = null
   if (unlisted.length > 0) {
     cautions.push(`This message asks for ${joinOr(unlisted.map(askText))}. Before you give ${unlisted.length === 1 ? 'it' : 'them'}, contact ${name} through its official channels.`)
   }
+  // A one-time code named without a verb that hands it over ("confirm the code we sent you"): never green.
+  if (otpMentioned && !asks.includes('otp')) cautions.push(OTP_MENTION)
   // Recognized by a name it didn't have before the cooling-off.
   if (cooling && org.matched === 'display' && compact(cooling.base.display || '') !== compact(r.display || '')) {
     const set = cooling.changes.filter((c) => c.key === 'display').at(-1)?.time
@@ -437,7 +441,8 @@ export function acceptLlmChannels(text, llmChannels, codeLinks = []) {
 // more favorable than the code's own verdict, the code's result is kept unchanged.
 // Red flags become extra warnings and never change the color.
 export function addLlmFindings({ text, channels, asks, org, orgs, verified, understanding, history = null }) {
-  const base = verify({ channels, asks, org, verified, history })
+  const otpMentioned = mentionsOtp(text)
+  const base = verify({ channels, asks, org, verified, history, otpMentioned })
   const extra = acceptLlmChannels(text, understanding.channels, channels.links)
   const mergedChannels = {
     senders: channels.senders,
@@ -453,7 +458,7 @@ export function addLlmFindings({ text, channels, asks, org, orgs, verified, unde
   const claimed = compact(understanding.claimedSender)
   const claimedOrg = claimed && orgs.find(({ records }) => records.display && claimed.includes(compact(records.display)))
   const mergedOrg = org || (claimedOrg && { ...claimedOrg, via: 'name', matched: 'display' }) || findOrg(text, mergedChannels, orgs)
-  const merged = verify({ channels: mergedChannels, asks: mergedAsks, org: mergedOrg, verified, history })
+  const merged = verify({ channels: mergedChannels, asks: mergedAsks, org: mergedOrg, verified, history, otpMentioned })
 
   const chosen = RANK[merged.verdict] >= RANK[base.verdict]
     ? { ...merged, channels: mergedChannels, asks: mergedAsks }

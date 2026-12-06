@@ -105,10 +105,21 @@ export function isValidIban(iban) {
 // A code sent to the reader ("your one-time code is 482913") is not a request: 'otp' counts only if
 // a part that isn't negated also asks to hand something over ("read us", "give it to them").
 export function findAsks(text) {
-  const parts = text.split(PART_SPLIT).map((p) => p.replace(NOT_PAYING, ' ')).filter((p) => !negatesRequest(p))
+  const parts = requestParts(text)
   const asks = Object.keys(ASKS).filter((ask) => parts.some((p) => ASKS[ask].test(p)))
   const handsOver = parts.some((p) => words(p).some(({ word }) => GIVE_VERB.test(word)))
   return asks.filter((ask) => ask !== 'otp' || handsOver)
+}
+
+// True if a part that isn't negated names a one-time code, even with no verb that hands it over
+// ("confirm the one-time code we sent you"). A signal of its own: findAsks() is unchanged.
+export function mentionsOtp(text) {
+  return requestParts(text).some((p) => ASKS.otp.test(p))
+}
+
+// The parts of a message that may be requests: negated parts left out, "no fees" and the like removed.
+function requestParts(text) {
+  return text.split(PART_SPLIT).map((p) => p.replace(NOT_PAYING, ' ')).filter((p) => !negatesRequest(p))
 }
 
 // Which `never-asks` topics a short text mentions, with no rule about negations or verbs.

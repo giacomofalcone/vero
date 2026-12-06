@@ -3,7 +3,7 @@
 // and explain the result. If the LLM is missing, limited or fails, the code's verdict is returned.
 import { createHash } from 'node:crypto'
 import { getRecords } from './ens.js'
-import { extract } from './extract.js'
+import { extract, mentionsOtp } from './extract.js'
 import { readHistory as readEnsHistory, coolingOffFor, verifiedOrgsAt } from './history.js'
 import { REGISTRY, list, findOrg, findClaimedOrg, verify, addLlmFindings, isGrounded, displayPhone, trustedRecords } from './verify.js'
 import { llmAvailable, understand, explain } from './llm.js'
@@ -127,7 +127,7 @@ async function check(text, {
   // Only what may be shown as official: never a value still in its cooling-off.
   const trustedOf = (name) => trustedRecords(orgs.find((o) => o.name === name)?.records, history.records[name])
 
-  const base = verify({ channels, asks, org, verified, history })
+  const base = verify({ channels, asks, org, verified, history, otpMentioned: mentionsOtp(text) })
   if (unknownClaim) {
     base.reasons = [
       `"${orgName.trim()}" is not one of the organizations Vero can check (verified: ${verified.join(', ') || 'none'}).`,
