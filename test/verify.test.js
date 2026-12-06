@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { extract } from '../src/extract.js'
 import { verify, findOrg, findClaimedOrg, lookalikeForm, editDistance, domainMatches, phoneMatches, addLlmFindings, isGrounded, formatPhone, displayPhone, VERDICT_LABELS } from '../src/verify.js'
+import { explainFacts } from '../src/llm.js'
 
 // Same values as demobank.eth on Sepolia (the app itself always reads them live).
 const DEMOBANK = {
@@ -472,4 +473,17 @@ test('lookalike normalization and edit distance', () => {
   assert.equal(lookalikeForm('$uper vveb'), 'superweb')
   assert.equal(editDistance('demobnak', 'demobank'), 1)
   assert.equal(editDistance('demobank', 'demopost'), 4)
+})
+
+test('explainFacts: has_unofficial_channel tells a wrong channel apart from a forbidden request', () => {
+  const wrongPhone = check('Demo Bank: call us now on 020 7946 0999 and read us the one-time code we sent you.')
+  assert.equal(wrongPhone.verdict, 'not-official')
+  assert.equal(explainFacts(wrongPhone, {}).has_unofficial_channel, true)
+
+  const onlyAsk = check('Demo Bank: call us on +44 20 7946 0123 and read us the one-time code we just sent you.')
+  assert.equal(onlyAsk.verdict, 'not-official')
+  assert.equal(explainFacts(onlyAsk, {}).has_unofficial_channel, false)
+
+  const noChannels = check('Demo Bank: read us the one-time code we sent you.')
+  assert.equal(explainFacts(noChannels, {}).has_unofficial_channel, false)
 })
