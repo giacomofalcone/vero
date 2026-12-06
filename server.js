@@ -12,6 +12,7 @@ const health = await import('./api/health.js')
 const mcp = await import('./api/mcp.js')
 const agent = await import('./api/agent.js')
 const registration = await import('./api/registration.js')
+const orgs = await import('./api/orgs.js')
 
 const PORT = Number(process.env.PORT) || 3000
 // Only this computer can connect, unless HOST says otherwise (e.g. HOST=0.0.0.0).
@@ -24,6 +25,7 @@ const ROUTES = {
   '/api/mcp': mcp,
   '/api/agent': agent,
   '/api/registration': registration,
+  '/api/orgs': orgs,
 }
 // Same rewrites as vercel.json.
 const REWRITES = { '/.well-known/agent-registration.json': '/api/registration' }

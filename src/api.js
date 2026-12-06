@@ -2,7 +2,7 @@
 // on Vercel (api/*.js) and in the local server (server.js).
 import { client, getRecords } from './ens.js'
 import { ORGS_NET, IDENTITY_NET } from './network.js'
-import { checkMessage } from './check.js'
+import { checkMessage, verifiedOrganizations } from './check.js'
 import { llmAvailable } from './llm.js'
 import { list, askText, displayPhone, agentEndpoints, neverAsksReminder } from './verify.js'
 import { LIMITS, countCheck, takeLlmBudget } from './limits.js'
@@ -48,6 +48,19 @@ export async function handleCheck(request) {
   } catch (e) {
     console.error('check failed:', e)
     return json({ error: 'Could not read the official records right now. Please try again.' }, 502)
+  }
+}
+
+// GET /api/orgs  the organizations Vero can check: [{ name, display }], read live from ENS
+// (src/check.js). If ENS can't be read: 503, never a partial list.
+// options: only for tests (fixed records, see verifiedOrganizations).
+export async function handleOrgs(options = {}) {
+  try {
+    const orgs = await verifiedOrganizations({ store, ...options })
+    return Response.json(orgs, { headers: { 'cache-control': 'public, max-age=60' } })
+  } catch (e) {
+    console.error('orgs read failed:', e)
+    return json({ error: 'Could not read the list of organizations right now. Please try again.' }, 503)
   }
 }
 

@@ -155,6 +155,32 @@ async function showAgent() {
 }
 showAgent()
 
+// "Organizations Vero can check": the verified organizations read live by the server (/api/orgs).
+// Selecting one checks its name, which shows its contacts card. If /api/orgs doesn't answer,
+// the section doesn't appear.
+async function showOrgs() {
+  try {
+    const response = await fetch('/api/orgs')
+    if (!response.ok) return
+    const orgs = await response.json()
+    if (!Array.isArray(orgs) || orgs.length === 0) return
+    const rows = orgs.map(({ name, display }) => {
+      const pick = el('button', { type: 'button', class: 'link' }, display)
+      pick.addEventListener('click', () => {
+        if (button.disabled) return
+        textarea.value = display
+        check()
+      })
+      return el('li', {}, pick, el('span', { class: 'ens' }, name))
+    })
+    document.getElementById('org-list').replaceChildren(...rows)
+    document.getElementById('orgs').hidden = false
+  } catch {
+    // Nothing to show.
+  }
+}
+showOrgs()
+
 form.addEventListener('submit', (event) => {
   event.preventDefault()
   check()

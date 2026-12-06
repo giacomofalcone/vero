@@ -30,6 +30,24 @@ export async function checkMessage(text, options = {}) {
   return { ...result, orgVerified: Boolean(result.org) && result.verifiedOrgs.includes(result.org) }
 }
 
+// The organizations Vero can check now: [{ name, display }], read live, sorted by display name.
+// Only those in `verified-orgs` since before the cooling-off; display = its `display` record, or
+// the ENS name. Throws if ENS or the verified-orgs history can't be read: never a partial list.
+// Options as in checkMessage: store, readRecords, readHistory, now.
+export async function verifiedOrganizations({
+  store, readRecords = getRecords, readHistory = (name) => readEnsHistory(name, store), now = Math.floor(Date.now() / 1000),
+} = {}) {
+  const registry = await readRecords(REGISTRY, ['verified-orgs'])
+  const cooling = coolingOffFor(registry, await readHistory(REGISTRY), now)
+  if (!cooling) throw new Error('the history of verified-orgs could not be read completely')
+  const { verified } = verifiedOrgsAt(registry['verified-orgs'], cooling)
+  const orgs = await Promise.all(verified.map(async (name) => {
+    const { display } = await readRecords(name, ['display'])
+    return { name, display: display?.trim() || name }
+  }))
+  return orgs.sort((a, b) => a.display.localeCompare(b.display))
+}
+
 // "  Demo  Bank. " -> "demo bank"
 const cleanName = (s) => s.trim().toLowerCase().replace(/\s+/g, ' ').replace(/[\s.,;:!?]+$/, '')
 
