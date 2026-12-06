@@ -487,3 +487,22 @@ test('explainFacts: has_unofficial_channel tells a wrong channel apart from a fo
   const noChannels = check('Demo Bank: read us the one-time code we sent you.')
   assert.equal(explainFacts(noChannels, {}).has_unofficial_channel, false)
 })
+
+test('two organizations named: the sender, else the first name in the text', () => {
+  const first = check('DemoPost: your new Demo Bank card is on its way. Track it at demopost.example', ALL, EXCHANGES)
+  assert.equal(first.org, 'demopost.eth')
+  assert.equal(first.verdict, 'official')
+
+  const parcel = check('DemoPost: your new Demo Bank card is on its way. Track your parcel at demopost.example', ALL, EXCHANGES)
+  assert.equal(parcel.org, 'demopost.eth')
+  assert.equal(parcel.verdict, 'official')
+
+  // The sender wins over a name written earlier in the text.
+  const sender = check('From: DemoPost\nYour new Demo Bank card is on its way. Track it at demopost.example', ALL, EXCHANGES)
+  assert.equal(sender.org, 'demopost.eth')
+  assert.equal(sender.verdict, 'official')
+
+  // Order of the list doesn't matter.
+  const reversed = check('Demo Bank: we sent your new card with Demo Post. Details at demobank.example', ALL, [DEMOPOST, DEMOEXCHANGE, DEMOBANK])
+  assert.equal(reversed.org, 'demobank.eth')
+})

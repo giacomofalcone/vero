@@ -174,19 +174,31 @@ function shownValue(written, value, type) {
 }
 
 // Which organization the message is about. orgs = [{ name, records }].
-// 1. The one it claims to be: its name in the text, or its SMS sender.
+// 1. The one it claims to be: its SMS sender ("From:"); otherwise the one whose name comes first
+//    in the text ("DemoPost: your new Demo Bank card…" is about Demo Post).
 // 2. Otherwise, the one whose name it imitates ("DernoBank", "Dem0 Bank", "demobank-secure.example").
 // 3. Otherwise (reverse lookup): the one owning most of the message's channels.
 // Returns { name, records, via: 'name' | 'lookalike' | 'channel', matched? } or null.
 // matched (via 'name'): 'sms' if one of its SMS senders matched, else 'display' (its name in the text);
 // (via 'lookalike'): the imitating value as written.
 export function findOrg(text, channels, orgs) {
-  const words = compact(text)
-  const bySender = (records) => channels.senders.some((s) => isOfficial('sms', s, records))
-  const claimed = orgs.find(({ records }) =>
-    (records.display && words.includes(compact(records.display))) || bySender(records))
-  if (claimed) return { ...claimed, via: 'name', matched: bySender(claimed.records) ? 'sms' : 'display' }
+  const bySender = orgs.find(({ records }) => channels.senders.some((s) => isOfficial('sms', s, records)))
+  if (bySender) return { ...bySender, via: 'name', matched: 'sms' }
+  const byName = firstNamed(compact(text), orgs)
+  if (byName) return { ...byName, via: 'name', matched: 'display' }
   return findLookalikeOrg(text, channels, orgs) || findOrgByChannels(channels, orgs)
+}
+
+// The organization whose display name appears first in the (compacted) text; on a tie, the longer name.
+function firstNamed(words, orgs) {
+  let best = null
+  for (const org of orgs) {
+    const name = compact(org.records.display || '')
+    const at = name ? words.indexOf(name) : -1
+    if (at < 0) continue
+    if (!best || at < best.at || (at === best.at && name.length > best.name.length)) best = { org, at, name }
+  }
+  return best?.org ?? null
 }
 
 // Characters that look like Latin letters (Cyrillic, Greek) or are used for them (0 -> o, @ -> a).
